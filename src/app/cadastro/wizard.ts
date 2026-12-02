@@ -118,6 +118,12 @@ export function passoPermitido(id: PassoId, temSessao: boolean): PassoId {
   return temSessao && (id === "boas_vindas" || id === "conta" || id === "codigo") ? "quem" : id;
 }
 
+// Passo vindo do histórico/rascunho que já não existe (filho removido, tipo mudado) → o mais próximo.
+export function passoExistente(id: PassoId, tipo: TipoUsuario | null, nFilhos: number): PassoId {
+  if (id === "boas_vindas" || passosPara(tipo, nFilhos).includes(id)) return id;
+  return temFilhos(tipo) && nFilhos > 0 ? `filho-${nFilhos - 1}` : "dados";
+}
+
 export function passoAposRemoverFilho(indiceRemovido: number): PassoId {
   return `filho-${Math.max(0, indiceRemovido - 1)}`;
 }
@@ -126,6 +132,8 @@ export function categoriaPorIdade(ddmmaaaa: string, hoje: Date = new Date()): Ca
   const idade = calcularIdade(ddmmaaaa, hoje);
   return idade !== null && idade >= 16 ? "adulto" : "infantil";
 }
+
+export const ERRO_MENOR = "Menores de 17 anos inscrevem-se através de um pai ou mãe.";
 
 const nomeValido = (n: string) => n.trim().split(/\s+/).filter(Boolean).length >= 2;
 const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e.trim());
@@ -147,7 +155,7 @@ export function errosPasso(
     if (treinaProprio(e.tipo)) {
       const idade = calcularIdade(e.dataNasc, extra.hoje);
       if (idade === null) erros.dataNasc = "Indica a data de nascimento.";
-      else if (idade <= 16) erros.dataNasc = "Menores de 17 anos inscrevem-se através de um pai ou mãe.";
+      else if (idade <= 16) erros.dataNasc = ERRO_MENOR;
     }
   } else if (id.startsWith("filho-")) {
     const f = e.filhos[Number(id.slice(6))];
@@ -157,6 +165,12 @@ export function errosPasso(
     if (!e.termoAceito) erros.termo = "Tens de aceitar o contrato para continuar.";
   }
   return erros;
+}
+
+// Ecrãs de dados (depois do código) que ainda têm erros: o Rever não deixa concluir com eles.
+export function passosPorPreencher(e: EstadoWizard, hoje?: Date): PassoId[] {
+  const passos = passosPara(e.tipo, e.filhos.length);
+  return passos.slice(passos.indexOf("dados")).filter((p) => Object.keys(errosPasso(p, e, { hoje })).length > 0);
 }
 
 export type EstadoEmail = "confirmado" | "por_confirmar" | "livre";

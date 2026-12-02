@@ -8,6 +8,8 @@ import {
   errosPasso,
   filhoVazio,
   passoAposRemoverFilho,
+  passoExistente,
+  passosPorPreencher,
   passoPermitido,
   passosPara,
   progresso,
@@ -42,6 +44,15 @@ describe("navegacao", () => {
     expect(passoPermitido("codigo", true)).toBe("quem");
     expect(passoPermitido("codigo", false)).toBe("codigo");
     expect(passoPermitido("dados", true)).toBe("dados");
+  });
+  it("passoExistente", () => {
+    expect(passoExistente("filho-1", "responsavel", 2)).toBe("filho-1");
+    expect(passoExistente("filho-3", "responsavel", 2)).toBe("filho-1");
+    expect(passoExistente("filho-0", "aluno", 1)).toBe("dados");
+    expect(passoExistente("faixa", "responsavel", 1)).toBe("filho-0");
+    expect(passoExistente("faixa", "responsavel", 0)).toBe("dados");
+    expect(passoExistente("boas_vindas", null, 0)).toBe("boas_vindas");
+    expect(passoExistente("rever", "aluno", 0)).toBe("rever");
   });
   it("passoAposRemoverFilho", () => {
     expect(passoAposRemoverFilho(0)).toBe("filho-0");
@@ -108,6 +119,15 @@ describe("errosPasso", () => {
   it("quem", () => expect(errosPasso("quem", { ...ESTADO_VAZIO, tipo: null })).toHaveProperty("tipo"));
   it("passos sem validacao", () => {
     for (const id of ["faixa", "rever", "boas_vindas", "codigo"] as const) expect(errosPasso(id, base)).toEqual({});
+  });
+});
+
+describe("passosPorPreencher", () => {
+  it("lista os ecrãs com erros, sem conta/código", () => {
+    const e = { ...ESTADO_VAZIO, tipo: "responsavel" as const, nome: "Maria Silva", filhos: [filhoVazio()] };
+    expect(passosPorPreencher(e, hoje)).toEqual(["filho-0", "contrato"]);
+    const ok = { ...e, termoAceito: true, filhos: [{ ...filhoVazio(), nome: "Pedro Silva", dataNasc: "01/01/2016" }] };
+    expect(passosPorPreencher(ok, hoje)).toEqual([]);
   });
 });
 

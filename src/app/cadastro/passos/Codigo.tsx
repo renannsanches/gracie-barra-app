@@ -4,9 +4,9 @@ import { useState } from "react";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { CabecalhoPasso, ErrorBanner, PrimaryBtn, Shell, type PassoProps } from "../ui";
 
-// Slots de 48×56 com tokens (as classes por defeito do shadcn v4 incluem ring-3, que não existe no Tailwind 3).
+// Slots até 48×56 (encolhem para caber em 375px) com tokens (as classes por defeito do shadcn v4 incluem ring-3, que não existe no Tailwind 3).
 const SLOT =
-  "size-12 h-14 rounded-xl border-[1.5px] border-line-strong bg-surface text-2xl font-bold text-fg first:rounded-xl first:border-[1.5px] last:rounded-xl data-[active=true]:border-fg data-[active=true]:ring-1 data-[active=true]:ring-fg";
+  "h-14 w-auto min-w-0 flex-1 rounded-xl border-[1.5px] border-line-strong bg-surface text-2xl font-bold text-fg first:rounded-xl first:border-[1.5px] last:rounded-xl data-[active=true]:border-fg data-[active=true]:ring-1 data-[active=true]:ring-fg";
 
 const linkBtn = "min-h-11 font-semibold text-brand underline-offset-2 hover:underline disabled:opacity-50";
 
@@ -80,7 +80,7 @@ export function Codigo({
             disabled={loading}
             containerClassName="justify-center"
           >
-            <InputOTPGroup className="gap-2">
+            <InputOTPGroup className="w-full max-w-[328px] gap-2">
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <InputOTPSlot key={i} index={i} className={SLOT} />
               ))}

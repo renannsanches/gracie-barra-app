@@ -15,7 +15,10 @@ export type PassoProps = {
   onVoltar?: () => void;
   erros: Record<string, string>;
   progresso: { numero: number; total: number; pct: number };
+  editar?: boolean; // aberto pelo "Editar" do Rever: o botão principal volta ao resumo
 };
+
+export const rotuloAvancar = (editar?: boolean) => (editar ? "Guardar e voltar ao resumo" : "Continuar");
 
 // Erros só aparecem depois de a pessoa sair do campo: um ecrã novo não começa a vermelho.
 export function useTocados(erros: Record<string, string>) {
@@ -28,24 +31,12 @@ export function useTocados(erros: Record<string, string>) {
 
 // ─── Ecrã ────────────────────────────────────────────────────
 
-export function Shell({
-  children,
-  escuro = false,
-  className,
-  style,
-}: {
-  children?: React.ReactNode;
-  escuro?: boolean;
-  className?: string;
-  style?: React.CSSProperties;
-}) {
+export function Shell({ children, escuro = false }: { children?: React.ReactNode; escuro?: boolean }) {
   return (
     <div
-      style={style}
       className={cn(
         "relative flex min-h-[100dvh] flex-col overflow-hidden pt-safe pb-sheet font-sans",
         escuro ? "bg-ink text-white" : "bg-canvas text-fg",
-        className,
       )}
     >
       {children}
@@ -176,6 +167,20 @@ export function ErrorBanner({ msg }: { msg: React.ReactNode }) {
 
 // ─── Campos ──────────────────────────────────────────────────
 
+const ROTULO = "mb-1.5 block text-xs font-semibold uppercase tracking-wide text-fg-muted";
+
+// Rótulo visível para grupos de botões (faixa, graus, categoria), que já têm aria-label.
+export function Grupo({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-4">
+      <p className={ROTULO} aria-hidden>
+        {label}
+      </p>
+      {children}
+    </div>
+  );
+}
+
 // Rótulo + campo + linha de ajuda/erro. O erro vive num aria-live sempre presente
 // (id `${htmlFor}-erro`) para o leitor de ecrã o anunciar quando aparece.
 export function Field({
@@ -193,14 +198,18 @@ export function Field({
 }) {
   return (
     <div className="mb-3">
-      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-fg-muted">
+      <label htmlFor={htmlFor} className={ROTULO}>
         {label}
       </label>
       {children}
       <p id={`${htmlFor}-erro`} aria-live="polite" className={cn("text-xs", erro && "mt-1 text-destructive")}>
         {erro}
       </p>
-      {ajuda && !erro && <p className="mt-1 text-xs text-fg-subtle">{ajuda}</p>}
+      {ajuda && !erro && (
+        <p id={`${htmlFor}-ajuda`} className="mt-1 text-xs text-fg-subtle">
+          {ajuda}
+        </p>
+      )}
     </div>
   );
 }
@@ -264,6 +273,8 @@ const BELT_CLASSE: Partial<Record<CorFaixa, string>> = {
   preta: "bg-gray-800 text-white border-gray-800",
 };
 
+export const faixasDaCategoria = (c: CategoriaFaixa) => (c === "adulto" ? ADULT_BELTS : INFANTIL_BELTS);
+
 const chip = "h-11 rounded-full text-sm transition-colors duration-fast disabled:cursor-not-allowed";
 
 export function BeltPicker({
@@ -279,7 +290,7 @@ export function BeltPicker({
   disabled?: boolean;
   rotulo?: string;
 }) {
-  const belts = categoria === "adulto" ? ADULT_BELTS : INFANTIL_BELTS;
+  const belts = faixasDaCategoria(categoria);
   return (
     <div role="group" aria-label={rotulo} className="flex flex-wrap gap-2">
       {belts.map((b) => {

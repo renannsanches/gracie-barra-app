@@ -1,7 +1,5 @@
 import { transporter } from './mailer'
-
-const PDF_URL =
-  'https://fjqiyilzxxyoyposqsfz.supabase.co/storage/v1/object/public/Contrato/CONTRATO%20DE%20PRESTACAO%20DE%20SERVICOS%20DESPORTIVOS%20GRACIE%20BARRA%20VILA%20NOVA%20DE%20FAMALICAO.pdf'
+import { URL_CONTRATO_PDF as PDF_URL } from './contrato'
 
 function buildEmailHtml(nome: string): string { return `<div style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px;">

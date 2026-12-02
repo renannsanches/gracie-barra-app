@@ -97,7 +97,7 @@ export function Conta({
               autoComplete="new-password"
               disabled={loading}
               aria-invalid={!!t.erro("senha")}
-              aria-describedby="senha-erro"
+              aria-describedby="senha-erro senha-ajuda"
               suffix={<BotaoVer visivel={verSenha} onClick={() => setVerSenha((v) => !v)} />}
             />
           </Field>
