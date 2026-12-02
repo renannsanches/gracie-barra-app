@@ -5,13 +5,19 @@ import { modalidadePadrao, valorSugerido } from "@/lib/modalidades";
 import { createClient } from "@/lib/supabase/server";
 import type { CorFaixa, CategoriaFaixa, ItemMensalidade, Modalidade } from "@/lib/types";
 import { sendContractEmail } from "@/lib/send-contract-email";
+import { classificarEmail, type EstadoEmail } from "./wizard";
 
-export async function verificarEmailExistente(email: string): Promise<boolean> {
-  const supabase = createAdminClient();
-  const emailNorm = email.trim().toLowerCase();
-  const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (error || !data) return false;
-  return data.users.some((u) => u.email?.toLowerCase() === emailNorm);
+// Confirmado → conta existe; por confirmar → reenviar o código; livre → signUp.
+// Se a listagem falhar devolve "livre": o signUp apanha os duplicados reais.
+export async function estadoEmail(email: string): Promise<EstadoEmail> {
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error || !data) return "livre";
+    return classificarEmail(data.users, email);
+  } catch {
+    return "livre";
+  }
 }
 
 function calcularIdade(dataNasc: string | null): number {

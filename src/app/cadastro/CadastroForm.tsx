@@ -1,15 +1,36 @@
 "use client";
 
-import { useRef, useState, useEffect, KeyboardEvent, ClipboardEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { labelCorFaixa } from "@/lib/utils";
 import { PhoneInput } from "@/components/PhoneInput";
-import { verificarEmailExistente, concluirCadastro } from "./cadastro-actions";
-import type { CorFaixa, CategoriaFaixa } from "@/lib/types";
-import { senhaValida, REGRA_SENHA_TEXTO } from "@/lib/senha";
+import type { CategoriaFaixa, CorFaixa } from "@/lib/types";
+import { estadoEmail, concluirCadastro } from "./cadastro-actions";
+import {
+  ESTADO_VAZIO,
+  calcularIdade,
+  dataParaISO,
+  errosPasso,
+  mascaraData,
+  passoPermitido,
+  passosPara,
+  progresso,
+  filhoVazio,
+  temFilhos,
+  type EstadoWizard,
+  type Filho,
+  type PassoId,
+  type TipoUsuario,
+} from "./wizard";
+import { apagarRascunho, guardarRascunho, lerRascunho, passoInicial } from "./rascunho";
+import { BeltPicker, CategoriaPicker, ErrorBanner, GrauPicker, PrimaryBtn, Shell, TextInput } from "./ui";
+import { Welcome } from "./passos/Welcome";
+import { QuemTreina } from "./passos/QuemTreina";
+import { Conta } from "./passos/Conta";
+import { Codigo } from "./passos/Codigo";
 
+// Temporário (Task 4 apaga): paleta e peças do passo de dados antigo.
 // ─── Palette ────────────────────────────────────────────────
 const C = {
   red: "#FF0100",
@@ -23,143 +44,6 @@ const C = {
   ink3: "#9a9aa3",
   line: "#e4e4e8",
 };
-
-// ─── Belt constants ──────────────────────────────────────────
-const ADULT_BELTS: CorFaixa[] = ["branca", "azul", "roxa", "marrom", "preta"];
-const INFANTIL_BELTS: CorFaixa[] = [
-  "branca", "cinza_branca", "cinza", "cinza_preta",
-  "amarela_branca", "amarela", "amarela_preta",
-  "laranja_branca", "laranja", "laranja_preta",
-  "verde_branca", "verde", "verde_preta",
-];
-
-const BELT_BG: Partial<Record<CorFaixa, string>> = {
-  branca: "#ffffff",
-  cinza_branca: "#e5e7eb",
-  cinza: "#9ca3af",
-  cinza_preta: "#6b7280",
-  amarela_branca: "#fef9c3",
-  amarela: "#eab308",
-  amarela_preta: "#a16207",
-  laranja_branca: "#ffedd5",
-  laranja: "#f97316",
-  laranja_preta: "#c2410c",
-  verde_branca: "#dcfce7",
-  verde: "#22c55e",
-  verde_preta: "#15803d",
-  azul: "#2563eb",
-  roxa: "#7c3aed",
-  marrom: "#92400e",
-  preta: "#1f2937",
-};
-
-const BELT_TEXT: Partial<Record<CorFaixa, string>> = {
-  branca: "#374151",
-  cinza_branca: "#374151",
-  cinza: "#ffffff",
-  cinza_preta: "#ffffff",
-  amarela_branca: "#374151",
-  amarela: "#1f2937",
-  amarela_preta: "#ffffff",
-  laranja_branca: "#374151",
-  laranja: "#ffffff",
-  laranja_preta: "#ffffff",
-  verde_branca: "#374151",
-  verde: "#ffffff",
-  verde_preta: "#ffffff",
-  azul: "#ffffff",
-  roxa: "#ffffff",
-  marrom: "#ffffff",
-  preta: "#ffffff",
-};
-
-// ─── Helpers ─────────────────────────────────────────────────
-
-function mascaraData(valor: string): string {
-  const nums = valor.replace(/\D/g, "").slice(0, 8);
-  if (nums.length <= 2) return nums;
-  if (nums.length <= 4) return `${nums.slice(0, 2)}/${nums.slice(2)}`;
-  return `${nums.slice(0, 2)}/${nums.slice(2, 4)}/${nums.slice(4)}`;
-}
-
-function dataParaISO(ddmmaaaa: string): string | null {
-  const nums = ddmmaaaa.replace(/\D/g, "");
-  if (nums.length !== 8) return null;
-  const dia = nums.slice(0, 2);
-  const mes = nums.slice(2, 4);
-  const ano = nums.slice(4, 8);
-  const d = new Date(`${ano}-${mes}-${dia}`);
-  if (isNaN(d.getTime())) return null;
-  return `${ano}-${mes}-${dia}`;
-}
-
-function calcularIdade(dataDDMMAAAA: string): number | null {
-  const nums = dataDDMMAAAA.replace(/\D/g, "");
-  if (nums.length !== 8) return null;
-  const dia = parseInt(nums.slice(0, 2), 10);
-  const mes = parseInt(nums.slice(2, 4), 10) - 1;
-  const ano = parseInt(nums.slice(4, 8), 10);
-  const nasc = new Date(ano, mes, dia);
-  if (isNaN(nasc.getTime())) return null;
-  const hoje = new Date();
-  let idade = hoje.getFullYear() - nasc.getFullYear();
-  const aindaNaoFezAnos =
-    hoje.getMonth() < nasc.getMonth() ||
-    (hoje.getMonth() === nasc.getMonth() && hoje.getDate() < nasc.getDate());
-  if (aindaNaoFezAnos) idade--;
-  return idade;
-}
-
-// ─── Shared primitives ───────────────────────────────────────
-
-function PrimaryBtn({
-  children,
-  disabled,
-  loading,
-  onClick,
-  type = "button",
-  dark = false,
-  testId,
-}: {
-  children: React.ReactNode;
-  disabled?: boolean;
-  loading?: boolean;
-  onClick?: () => void;
-  type?: "button" | "submit";
-  dark?: boolean;
-  testId?: string;
-}) {
-  const inactive = disabled || loading;
-  return (
-    <button
-      type={type}
-      data-testid={testId}
-      disabled={!!inactive}
-      onClick={onClick}
-      style={{
-        height: 56,
-        borderRadius: 28,
-        background: inactive ? (dark ? "rgba(255,255,255,0.15)" : C.line) : C.red,
-        color: inactive ? (dark ? "rgba(255,255,255,0.45)" : C.ink3) : "#fff",
-        border: "none",
-        cursor: inactive ? "not-allowed" : "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        fontFamily: "inherit",
-        fontSize: 17,
-        fontWeight: 600,
-        letterSpacing: -0.2,
-        width: "100%",
-        boxShadow: inactive ? "none" : "0 8px 22px rgba(255,1,0,0.32)",
-        transition: "opacity 0.15s",
-      }}
-    >
-      {loading ? <Loader2 size={20} style={{ animation: "spin 1s linear infinite" }} /> : children}
-    </button>
-  );
-}
 
 function BackBar({ progress, onBack }: { progress: number; onBack: () => void }) {
   return (
@@ -244,826 +128,9 @@ function Field({
   );
 }
 
-function TextInput({
-  id,
-  type,
-  placeholder,
-  value,
-  onChange,
-  autoComplete,
-  required,
-  disabled,
-  suffix,
-  inputMode,
-}: {
-  id?: string;
-  type: string;
-  placeholder?: string;
-  value: string;
-  onChange: (v: string) => void;
-  autoComplete?: string;
-  required?: boolean;
-  disabled?: boolean;
-  suffix?: React.ReactNode;
-  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
-}) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <div style={{ position: "relative" }}>
-      <input
-        id={id}
-        type={type}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        autoComplete={autoComplete}
-        required={required}
-        disabled={disabled}
-        inputMode={inputMode}
-        style={{
-          height: 50,
-          borderRadius: 12,
-          background: "#fff",
-          border: `${focused ? 2 : 1.5}px solid ${focused ? C.ink : C.line}`,
-          padding: "0 14px",
-          paddingRight: suffix ? 44 : 14,
-          display: "flex",
-          alignItems: "center",
-          fontSize: 16,
-          fontWeight: 500,
-          width: "100%",
-          boxSizing: "border-box",
-          outline: "none",
-          fontFamily: "inherit",
-          color: C.ink,
-        }}
-      />
-      {suffix && (
-        <div
-          style={{
-            position: "absolute",
-            right: 12,
-            top: "50%",
-            transform: "translateY(-50%)",
-          }}
-        >
-          {suffix}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ErrorBanner({ msg }: { msg: string }) {
-  return (
-    <div
-      style={{
-        padding: "12px 14px",
-        borderRadius: 12,
-        background: "rgba(255,1,0,0.07)",
-        border: `1px solid rgba(255,1,0,0.2)`,
-        fontSize: 14,
-        color: C.redDark,
-        lineHeight: 1.45,
-      }}
-    >
-      {msg}
-    </div>
-  );
-}
-
-// ─── Screen shell ────────────────────────────────────────────
-
-function Shell({
-  children,
-  dark = false,
-  bg,
-}: {
-  children: React.ReactNode;
-  dark?: boolean;
-  bg?: string;
-}) {
-  return (
-    <div
-      style={{
-        minHeight: "100dvh",
-        background: bg ?? (dark ? C.ink : C.bg),
-        display: "flex",
-        flexDirection: "column",
-        paddingBottom: 34,
-        position: "relative",
-        overflow: "hidden",
-        fontFamily: "-apple-system, system-ui, sans-serif",
-        color: dark ? "#fff" : C.ink,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-// ─── Step 0 — Welcome ────────────────────────────────────────
-
-function StepWelcome({ onCriar, onLogin }: { onCriar: () => void; onLogin: () => void }) {
-  return (
-    <Shell dark bg={C.ink}>
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage: "url(/fachada.webp)",
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          opacity: 0.35,
-          zIndex: 0,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(rgba(33,33,33,0.55) 0%, rgba(33,33,33,0.7) 50%, rgba(33,33,33,0.95) 100%)",
-          zIndex: 1,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          top: -140,
-          right: -160,
-          width: 460,
-          height: 460,
-          borderRadius: "50%",
-          background: C.red,
-          opacity: 0.18,
-          filter: "blur(60px)",
-          zIndex: 1,
-        }}
-      />
-
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          padding: "0 32px",
-          position: "relative",
-          zIndex: 2,
-        }}
-      >
-        <div style={{ paddingTop: 64, display: "flex", alignItems: "center", gap: 12 }}>
-          <img
-            src="/logo.webp"
-            alt="Gracie Barra"
-            width={44}
-            height={44}
-            style={{ borderRadius: 22, background: "#fff", objectFit: "contain" }}
-          />
-          <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.05 }}>
-            <span
-              style={{
-                fontSize: 16,
-                fontWeight: 800,
-                letterSpacing: 0.4,
-                color: "#fff",
-                textTransform: "uppercase",
-              }}
-            >
-              Gracie Barra
-            </span>
-            <span
-              style={{
-                fontFamily: "ui-monospace, monospace",
-                fontSize: 11,
-                fontWeight: 500,
-                letterSpacing: 1.2,
-                color: "rgba(255,255,255,0.7)",
-                textTransform: "uppercase",
-                marginTop: 2,
-              }}
-            >
-              Famalicão · Portugal
-            </span>
-          </div>
-        </div>
-
-        <div style={{ flex: 1 }} />
-
-        <Eyebrow>Brazilian Jiu-Jitsu</Eyebrow>
-        <h1
-          style={{
-            fontSize: "clamp(44px, 13vw, 54px)",
-            fontWeight: 800,
-            lineHeight: 0.96,
-            letterSpacing: -2,
-            margin: "14px 0 0",
-            color: "#fff",
-            textShadow: "0 2px 20px rgba(0,0,0,0.4)",
-          }}
-        >
-          Bem-vindo
-          <br />à <span style={{ color: C.red }}>família.</span>
-        </h1>
-        <p
-          style={{
-            fontSize: 17,
-            lineHeight: 1.45,
-            color: "rgba(255,255,255,0.75)",
-            margin: "20px 0 0",
-            maxWidth: 320,
-          }}
-        >
-          Marca aulas, segue a tua progressão e mantém-te ligado à academia.
-        </p>
-
-        <div style={{ height: 36 }} />
-
-        <button
-          type="button"
-          onClick={onCriar}
-          style={{
-            height: 56,
-            borderRadius: 28,
-            background: C.red,
-            color: "#fff",
-            border: "none",
-            cursor: "pointer",
-            fontSize: 17,
-            fontWeight: 600,
-            boxShadow: "0 8px 22px rgba(255,1,0,0.4)",
-            fontFamily: "inherit",
-            width: "100%",
-          }}
-        >
-          Criar conta
-        </button>
-        <div style={{ height: 12 }} />
-        <button
-          type="button"
-          onClick={onLogin}
-          style={{
-            height: 56,
-            borderRadius: 28,
-            border: "1.5px solid rgba(255,255,255,0.4)",
-            color: "#fff",
-            cursor: "pointer",
-            fontSize: 17,
-            fontWeight: 600,
-            background: "rgba(255,255,255,0.05)",
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-            fontFamily: "inherit",
-            width: "100%",
-          }}
-        >
-          Já tenho conta
-        </button>
-
-        <p
-          style={{
-            fontSize: 12,
-            color: "rgba(255,255,255,0.5)",
-            textAlign: "center",
-            margin: "20px 0 8px",
-            lineHeight: 1.5,
-          }}
-        >
-          Ao continuar aceita os Termos
-          <br />e Política de Privacidade.
-        </p>
-      </div>
-    </Shell>
-  );
-}
-
-// ─── Step 1 — Email + senha ───────────────────────────────────
-
-function StepEmail({
-  email,
-  senha,
-  confirmarSenha,
-  erro,
-  loading,
-  onEmail,
-  onSenha,
-  onConfirmarSenha,
-  onBack,
-  onSubmit,
-}: {
-  email: string;
-  senha: string;
-  confirmarSenha: string;
-  erro: string;
-  loading: boolean;
-  onEmail: (v: string) => void;
-  onSenha: (v: string) => void;
-  onConfirmarSenha: (v: string) => void;
-  onBack: () => void;
-  onSubmit: () => void;
-}) {
-  const [showPwd, setShowPwd] = useState(false);
-  const [showConfirmar, setShowConfirmar] = useState(false);
-  const senhasNaoCoincidem = confirmarSenha.length > 0 && senha !== confirmarSenha;
-  const senhaFraca = senha.length > 0 && !senhaValida(senha);
-
-  return (
-    <Shell>
-      <BackBar progress={33} onBack={onBack} />
-      <div
-        style={{
-          padding: "32px 28px 0",
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <Eyebrow>Passo 1 de 3</Eyebrow>
-        <h1
-          style={{
-            fontSize: 38,
-            fontWeight: 800,
-            lineHeight: 1.05,
-            letterSpacing: -1.2,
-            margin: "12px 0 12px",
-          }}
-        >
-          Qual é o teu
-          <br />
-          email?
-        </h1>
-        <p style={{ fontSize: 15, color: C.ink2, lineHeight: 1.5, margin: 0 }}>
-          Vamos enviar-te um código para confirmar.
-        </p>
-
-        <div style={{ height: 36 }} />
-
-        <Field label="Email" focused={email.length > 0}>
-          <TextInput
-            type="email"
-            placeholder="joao.silva@gmail.com"
-            value={email}
-            onChange={onEmail}
-            autoComplete="email"
-            required
-            disabled={loading}
-          />
-        </Field>
-
-        <Field label="Criar senha" focused={senha.length > 0}>
-          <TextInput
-            type={showPwd ? "text" : "password"}
-            placeholder="Mín. 8 caracteres"
-            value={senha}
-            onChange={onSenha}
-            autoComplete="new-password"
-            required
-            disabled={loading}
-            suffix={
-              <button
-                type="button"
-                onClick={() => setShowPwd((v) => !v)}
-                style={{ background: "none", border: "none", cursor: "pointer", padding: 0, color: C.ink3 }}
-                tabIndex={-1}
-              >
-                {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            }
-          />
-          <div style={{ fontSize: 12, color: senhaFraca ? C.red : C.ink3, marginTop: 4 }}>
-            {REGRA_SENHA_TEXTO}
-          </div>
-        </Field>
-
-        <Field label="Confirmar senha" focused={confirmarSenha.length > 0}>
-          <TextInput
-            type={showConfirmar ? "text" : "password"}
-            placeholder="Repete a senha"
-            value={confirmarSenha}
-            onChange={onConfirmarSenha}
-            autoComplete="new-password"
-            required
-            disabled={loading}
-            suffix={
-              <button
-                type="button"
-                onClick={() => setShowConfirmar((v) => !v)}
-                style={{ background: "none", border: "none", cursor: "pointer", padding: 0, color: C.ink3 }}
-                tabIndex={-1}
-              >
-                {showConfirmar ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            }
-          />
-          {senhasNaoCoincidem && (
-            <div style={{ fontSize: 12, color: C.red, marginTop: 4 }}>
-              As senhas não coincidem.
-            </div>
-          )}
-        </Field>
-
-        {erro && <ErrorBanner msg={erro} />}
-
-        <div style={{ flex: 1 }} />
-
-        <PrimaryBtn
-          loading={loading}
-          disabled={!email || !senhaValida(senha) || senha !== confirmarSenha}
-          onClick={onSubmit}
-          testId="btn-enviar-codigo"
-        >
-          Enviar código
-        </PrimaryBtn>
-
-        <div style={{ marginTop: 16, fontSize: 13, color: C.ink3, textAlign: "center", lineHeight: 1.5 }}>
-          Usamos o teu email apenas para confirmar
-          <br />a inscrição e avisos da academia.
-        </div>
-      </div>
-    </Shell>
-  );
-}
-
-// ─── Step 2 — OTP verification ───────────────────────────────
-
-function StepOtp({
-  email,
-  erro,
-  loading,
-  onBack,
-  onVerify,
-  onReenviar,
-  countdown,
-}: {
-  email: string;
-  erro: string;
-  loading: boolean;
-  onBack: () => void;
-  onVerify: (code: string) => void;
-  onReenviar: () => void;
-  countdown: number;
-}) {
-  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-
-  const code = digits.join("");
-
-  function handleChange(i: number, val: string) {
-    const char = val.replace(/\D/g, "").slice(-1);
-    const next = [...digits];
-    next[i] = char;
-    setDigits(next);
-    if (char && i < 5) refs.current[i + 1]?.focus();
-    if (next.every((d) => d) && char) {
-      onVerify(next.join(""));
-    }
-  }
-
-  function handleKey(i: number, e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Backspace" && !digits[i] && i > 0) {
-      refs.current[i - 1]?.focus();
-    }
-  }
-
-  function handlePaste(e: ClipboardEvent<HTMLInputElement>) {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!pasted) return;
-    const next = ["", "", "", "", "", ""];
-    pasted.split("").forEach((c, i) => { next[i] = c; });
-    setDigits(next);
-    const focusIdx = Math.min(pasted.length, 5);
-    refs.current[focusIdx]?.focus();
-    if (pasted.length === 6) onVerify(pasted);
-  }
-
-  return (
-    <Shell>
-      <BackBar progress={66} onBack={onBack} />
-      <div style={{ padding: "32px 28px 0", flex: 1, display: "flex", flexDirection: "column" }}>
-        <Eyebrow>Passo 2 de 3</Eyebrow>
-        <h1
-          style={{
-            fontSize: 38,
-            fontWeight: 800,
-            lineHeight: 1.05,
-            letterSpacing: -1.2,
-            margin: "12px 0 12px",
-          }}
-        >
-          Vê o teu email
-        </h1>
-        <p style={{ fontSize: 15, color: C.ink2, lineHeight: 1.5, margin: 0 }}>
-          Enviámos um código de 6 dígitos para
-          <br />
-          <span style={{ color: C.ink, fontWeight: 600 }}>{email}</span>
-        </p>
-
-        <div style={{ height: 28 }} />
-
-        <div
-          style={{
-            alignSelf: "center",
-            width: 76,
-            height: 76,
-            borderRadius: 18,
-            background: "#fff",
-            border: `1.5px solid ${C.line}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 24,
-            position: "relative",
-          }}
-        >
-          <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-            <rect x="4" y="9" width="28" height="20" rx="3" stroke={C.navy} strokeWidth="2" />
-            <path d="M5 11l13 9 13-9" stroke={C.navy} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <div
-            style={{
-              position: "absolute",
-              top: -6,
-              right: -6,
-              width: 20,
-              height: 20,
-              borderRadius: 10,
-              background: C.red,
-              color: "#fff",
-              fontSize: 11,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              border: "2px solid #fff",
-            }}
-          >
-            1
-          </div>
-        </div>
-
-        <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-          {digits.map((d, i) => (
-            <input
-              key={i}
-              ref={(el) => { refs.current[i] = el; }}
-              type="text"
-              inputMode="numeric"
-              maxLength={1}
-              value={d}
-              onChange={(e) => handleChange(i, e.target.value)}
-              onKeyDown={(e) => handleKey(i, e)}
-              onPaste={i === 0 ? handlePaste : undefined}
-              disabled={loading}
-              style={{
-                width: 45,
-                height: 52,
-                borderRadius: 12,
-                background: "#fff",
-                border: `2px solid ${i === digits.findIndex((x) => !x) && d === "" ? C.ink : d ? C.navy : C.line}`,
-                textAlign: "center",
-                fontSize: 24,
-                fontWeight: 700,
-                color: C.ink,
-                outline: "none",
-                fontFamily: "inherit",
-                padding: 0,
-              }}
-            />
-          ))}
-        </div>
-
-        <div style={{ height: 22 }} />
-
-        <div
-          style={{
-            padding: "14px 16px",
-            borderRadius: 14,
-            background: "#fff",
-            border: `1px solid ${C.line}`,
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 15,
-              background: "rgba(255,1,0,0.1)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke={C.red} strokeWidth="1.5" />
-              <path d="M7 4v3l2 1.5" stroke={C.red} strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div style={{ flex: 1, fontSize: 14, color: C.ink2 }}>
-            Não recebeste?{" "}
-            {countdown > 0 ? (
-              <span style={{ color: C.red, fontWeight: 600 }}>
-                Reenviar em 0:{countdown.toString().padStart(2, "0")}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onReenviar}
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                  color: C.red,
-                  fontWeight: 600,
-                  fontSize: 14,
-                  fontFamily: "inherit",
-                }}
-              >
-                Reenviar código
-              </button>
-            )}
-          </div>
-        </div>
-
-        {erro && (
-          <div style={{ marginTop: 12 }}>
-            <ErrorBanner msg={erro} />
-          </div>
-        )}
-
-        <div style={{ flex: 1 }} />
-
-        <PrimaryBtn loading={loading} disabled={code.length < 6} onClick={() => onVerify(code)}>
-          Verificar
-        </PrimaryBtn>
-      </div>
-    </Shell>
-  );
-}
-
-// ─── Belt + Grau pickers ─────────────────────────────────────
-
-function BeltPicker({
-  categoria,
-  faixa,
-  onFaixa,
-  disabled,
-}: {
-  categoria: CategoriaFaixa;
-  faixa: CorFaixa | "";
-  onFaixa: (v: CorFaixa | "") => void;
-  disabled?: boolean;
-}) {
-  const belts = categoria === "adulto" ? ADULT_BELTS : INFANTIL_BELTS;
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-      {belts.map((b) => {
-        const selected = faixa === b;
-        return (
-          <button
-            key={b}
-            type="button"
-            disabled={disabled}
-            onClick={() => onFaixa(selected ? "" : b)}
-            style={{
-              height: 34,
-              padding: "0 14px",
-              borderRadius: 17,
-              background: selected ? (BELT_BG[b] ?? "#ddd") : "#fff",
-              color: selected ? (BELT_TEXT[b] ?? C.ink) : C.ink2,
-              border: selected
-                ? `2px solid ${BELT_BG[b] ?? "#aaa"}`
-                : `1.5px solid ${C.line}`,
-              cursor: disabled ? "not-allowed" : "pointer",
-              fontSize: 13,
-              fontWeight: selected ? 700 : 500,
-              fontFamily: "inherit",
-              boxShadow: selected ? "0 2px 8px rgba(0,0,0,0.12)" : "none",
-              transition: "all 0.12s",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {labelCorFaixa(b)}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function GrauPicker({
-  graus,
-  onGraus,
-  disabled,
-}: {
-  graus: number;
-  onGraus: (v: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div style={{ display: "flex", gap: 8 }}>
-      {[0, 1, 2, 3, 4].map((g) => {
-        const selected = graus === g;
-        return (
-          <button
-            key={g}
-            type="button"
-            disabled={disabled}
-            onClick={() => onGraus(g)}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              background: selected ? C.ink : "#fff",
-              color: selected ? "#fff" : C.ink2,
-              border: selected ? `2px solid ${C.ink}` : `1.5px solid ${C.line}`,
-              cursor: disabled ? "not-allowed" : "pointer",
-              fontSize: 16,
-              fontWeight: 700,
-              fontFamily: "inherit",
-              transition: "all 0.12s",
-            }}
-          >
-            {g}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function CategoriaPicker({
-  categoria,
-  onCategoria,
-  disabled,
-  soInfantil,
-}: {
-  categoria: CategoriaFaixa;
-  onCategoria: (v: CategoriaFaixa) => void;
-  disabled?: boolean;
-  soInfantil?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        background: "#fff",
-        border: `1.5px solid ${C.line}`,
-        borderRadius: 12,
-        padding: 4,
-        gap: 4,
-      }}
-    >
-      {(["adulto", "infantil"] as CategoriaFaixa[]).map((c) => {
-        const selected = categoria === c;
-        const bloqueado = !!(soInfantil && c === "adulto");
-        return (
-          <button
-            key={c}
-            type="button"
-            disabled={disabled || bloqueado}
-            onClick={() => onCategoria(c)}
-            style={{
-              flex: 1,
-              height: 36,
-              borderRadius: 8,
-              background: selected ? C.ink : "transparent",
-              color: selected ? "#fff" : bloqueado ? C.ink3 : C.ink2,
-              border: "none",
-              cursor: disabled || bloqueado ? "not-allowed" : "pointer",
-              fontSize: 14,
-              fontWeight: selected ? 700 : 500,
-              fontFamily: "inherit",
-              transition: "all 0.15s",
-              opacity: bloqueado ? 0.45 : 1,
-            }}
-          >
-            {c === "adulto" ? "Adulto" : "Infantil"}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 // ─── Step 3 — Personal data ──────────────────────────────────
 
-type TipoUsuario = "aluno" | "responsavel" | "aluno_responsavel";
-type DependenteForm = {
-  nome: string;
-  dataNasc: string;
-  nif: string;
-  categoria: CategoriaFaixa;
-  faixa: CorFaixa | "";
-  graus: number;
-};
+type DependenteForm = Filho;
 
 function StepDados({
   email,
@@ -1595,7 +662,7 @@ function StepDados({
 function StepPronto({ nome, onLogin }: { nome: string; onLogin: () => void }) {
   const firstName = nome.trim().split(" ")[0] || "Atleta";
   return (
-    <Shell dark bg={C.navy}>
+    <Shell escuro style={{ background: C.navy }}>
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", zIndex: 0 }}>
         <div
           style={{
@@ -1735,141 +802,220 @@ function StepPronto({ nome, onLogin }: { nome: string; onLogin: () => void }) {
   );
 }
 
-// ─── Orchestrator ────────────────────────────────────────────
+// ─── Orquestrador ────────────────────────────────────────────
+
+const TIPOS: TipoUsuario[] = ["aluno", "responsavel", "aluno_responsavel"];
+
+// localStorage pode lançar (modo privado, dados bloqueados): o rascunho é só conveniência.
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const limiteAtingido = (code?: string) =>
+  code === "over_request_rate_limit" || code === "over_email_send_rate_limit";
+
+const ERRO_JA_TEM_CONTA = (
+  <>
+    Este email já tem conta. Inicia sessão para continuar.{" "}
+    <Link href="/login" className="font-semibold underline">
+      Iniciar sessão
+    </Link>
+  </>
+);
+
+const AVISO_JA_COMECADO =
+  "Já tinhas começado com este email: enviámos um código novo. A senha é a que escolheste da primeira vez.";
+
+const AVISO_JA_COMECADO_LIMITE =
+  "Já tinhas começado com este email: usa o último código que te enviámos. A senha é a que escolheste da primeira vez.";
+
+// Quem inscreve filhos tem sempre pelo menos um filho para preencher.
+const comFilho = (filhos: Filho[], tipo: TipoUsuario | null) =>
+  temFilhos(tipo) && filhos.length === 0 ? [filhoVazio()] : filhos;
 
 export function CadastroForm() {
   const router = useRouter();
-  const [passo, setPasso] = useState<0 | 1 | 2 | 3 | 4>(0);
-  const [loading, setLoading] = useState(false);
-  const [erro, setErro] = useState("");
-
-  // Auth state
-  const [email, setEmail] = useState("");
+  const [passo, setPasso] = useState<PassoId | null>(null); // null até ler a sessão e o rascunho
+  const [estado, setEstado] = useState<EstadoWizard>(ESTADO_VAZIO);
   const [senha, setSenha] = useState("");
-  const [confirmarSenha, setConfirmarSenha] = useState("");
+  const [confirmar, setConfirmar] = useState("");
+  const [temSessao, setTemSessao] = useState(false);
+  const [aguardaCodigo, setAguardaCodigo] = useState(false);
+  const [concluido, setConcluido] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [erro, setErro] = useState<React.ReactNode>("");
+  const [aviso, setAviso] = useState("");
   const [countdown, setCountdown] = useState(0);
-  const [otpEnviado, setOtpEnviado] = useState(false);
 
-  // Profile state
-  const [tipoUsuario, setTipoUsuario] = useState<TipoUsuario>("aluno");
-  const [nome, setNome] = useState("");
-  const [telefone, setTelefone] = useState("");
-  const [dataNasc, setDataNasc] = useState("");
-  const [contactoEmergencia, setContactoEmergencia] = useState("");
-  const [categoria, setCategoria] = useState<CategoriaFaixa>("adulto");
-  const [faixa, setFaixa] = useState<CorFaixa | "">("");
-  const [graus, setGraus] = useState(0);
-  const [nif, setNif] = useState("");
-  const [dependentes, setDependentes] = useState<DependenteForm[]>([
-    { nome: "", dataNasc: "", nif: "", categoria: "infantil", faixa: "", graus: 0 },
-  ]);
-  const [termoAceito, setTermoAceito] = useState(false);
+  const mudar = useCallback((patch: Partial<EstadoWizard>) => setEstado((s) => ({ ...s, ...patch })), []);
 
-  // On mount: if the user already has a session with onboarding=true (e.g. after OTP
-  // verification followed by a page refresh), jump straight to Step 3.
+  // Arranque: sessão em onboarding + rascunho do dispositivo decidem o primeiro ecrã.
   useEffect(() => {
-    async function checkOnboardingState() {
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      if (user.user_metadata?.onboarding === true) {
-        setEmail(user.email ?? "");
-        setPasso(3);
-      }
-    }
-    checkOnboardingState();
+    let vivo = true;
+    (async () => {
+      const {
+        data: { user },
+      } = await createClient().auth.getUser();
+      const meta = user?.user_metadata;
+      const sessao =
+        user && meta?.onboarding === true
+          ? { email: user.email ?? "", tipo: TIPOS.includes(meta.tipo_cadastro) ? (meta.tipo_cadastro as TipoUsuario) : null }
+          : null;
+      const s = storage();
+      const inicio = passoInicial({ sessao, rascunho: s ? lerRascunho(s) : null });
+      if (!vivo) return;
+      // passoInicial pode devolver ESTADO_VAZIO por referência: copiar antes de usar.
+      const e = inicio.estado;
+      setEstado({ ...e, filhos: comFilho(e.filhos.map((f) => ({ ...f })), e.tipo) });
+      setTemSessao(!!sessao);
+      setAguardaCodigo(!sessao && inicio.passo === "codigo");
+      setPasso(inicio.passo);
+      window.history.replaceState({ passo: inicio.passo, idx: 0 }, "");
+    })();
+    return () => {
+      vivo = false;
+    };
   }, []);
 
-  function handleCategoria(cat: CategoriaFaixa) {
-    setCategoria(cat);
-    setFaixa("");
-  }
+  // Rascunho a cada mudança (sem a senha: guardarRascunho só grava as chaves de EstadoWizard).
+  useEffect(() => {
+    if (!passo || concluido) return;
+    const s = storage();
+    if (s) guardarRascunho(s, { versao: 1, passo, aguardaCodigo, estado });
+  }, [passo, aguardaCodigo, estado, concluido]);
+
+  // Voltar do browser/Android: recua um ecrã, nunca para conta/código com sessão.
+  useEffect(() => {
+    function onPop(e: PopStateEvent) {
+      setErro("");
+      setAviso("");
+      setPasso(passoPermitido((e.state?.passo as PassoId | undefined) ?? "boas_vindas", temSessao));
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [temSessao]);
 
   useEffect(() => {
-    const idade = calcularIdade(dataNasc);
-    if (idade !== null && idade <= 12) {
-      setCategoria("infantil");
-      setFaixa("");
-    }
-  }, [dataNasc]);
+    if (countdown <= 0) return;
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
 
-  function startCountdown() {
-    setCountdown(30);
-    const iv = setInterval(() => {
-      setCountdown((n) => {
-        if (n <= 1) { clearInterval(iv); return 0; }
-        return n - 1;
-      });
-    }, 1000);
+  const passos = passosPara(estado.tipo, estado.filhos.length);
+
+  function irPara(id: PassoId, substituir = false) {
+    setErro("");
+    setAviso("");
+    setPasso(id);
+    const idx = (window.history.state?.idx ?? 0) + (substituir ? 0 : 1);
+    if (substituir) window.history.replaceState({ passo: id, idx }, "");
+    else window.history.pushState({ passo: id, idx }, "");
+  }
+
+  function anterior(p: PassoId): PassoId | null {
+    if (p === "boas_vindas") return null;
+    if (p === "quem") return temSessao ? null : "boas_vindas";
+    const i = passos.indexOf(p);
+    return i <= 0 ? "quem" : passoPermitido(passos[i - 1], temSessao);
+  }
+
+  // Seta da UI: history.back() quando há uma entrada nossa antes; senão substitui pela anterior.
+  function voltar() {
+    const a = passo && anterior(passo);
+    if (!a) return;
+    if ((window.history.state?.idx ?? 0) > 0) window.history.back();
+    else irPara(a, true);
+  }
+
+  // Do "quem" o seguinte é sempre "conta", mesmo com o tipo acabado de escolher ainda por aplicar.
+  function avancar() {
+    if (!passo) return;
+    let prox = passos[passos.indexOf(passo) + 1];
+    if (temSessao && (prox === "conta" || prox === "codigo")) prox = "dados";
+    if (prox) irPara(prox);
+  }
+
+  function entrarNoCodigo(email: string, avisoTexto = "") {
+    mudar({ email });
+    setAguardaCodigo(true);
+    irPara("codigo");
+    setAviso(avisoTexto);
+    setCountdown(60);
   }
 
   async function handleEnviarCodigo() {
+    if (Object.keys(errosPasso("conta", estado, { senha, confirmar })).length > 0) return;
     setErro("");
-    if (!email || !senhaValida(senha) || senha !== confirmarSenha) return;
     setLoading(true);
+    const email = estado.email.trim().toLowerCase();
+    const supabase = createClient();
     try {
-      const emailNorm = email.trim().toLowerCase();
-
-      if (!otpEnviado) {
-        try {
-          const jaExiste = await verificarEmailExistente(emailNorm);
-          if (jaExiste) {
-            setErro("E-mail já cadastrado. Use um e-mail diferente.");
-            return;
-          }
-        } catch {
-          // fall through — signUp will catch real duplicates
-        }
+      const situacao = await estadoEmail(email).catch(() => "livre" as const);
+      if (situacao === "confirmado") {
+        setErro(ERRO_JA_TEM_CONTA);
+        return;
       }
-
-      const supabase = createClient();
+      if (situacao === "por_confirmar") {
+        const { error } = await supabase.auth.resend({ type: "signup", email });
+        // Limite de envios: o código anterior continua válido, por isso segue para o ecrã do código.
+        if (error && !limiteAtingido(error.code)) {
+          setErro("Não foi possível enviar o código. Tenta novamente em instantes.");
+          return;
+        }
+        entrarNoCodigo(email, error ? AVISO_JA_COMECADO_LIMITE : AVISO_JA_COMECADO);
+        return;
+      }
       const { data, error } = await supabase.auth.signUp({
-        email: emailNorm,
+        email,
         password: senha,
         options: {
           emailRedirectTo: `${window.location.origin}/auth/callback`,
-          data: { onboarding: true },
+          data: { onboarding: true, tipo_cadastro: estado.tipo },
         },
       });
       if (error) {
         setErro(
           error.code === "weak_password"
             ? "Senha fraca. Usa 8+ caracteres, com maiúscula, minúscula e número."
-            : "Erro ao enviar código. Tenta novamente."
+            : "Erro ao enviar código. Tenta novamente.",
         );
         return;
       }
+      // identities vazio = o email já existe e está confirmado
       if (!data.user || data.user.identities?.length === 0) {
-        setErro("E-mail já cadastrado. Use um e-mail diferente.");
+        setErro(ERRO_JA_TEM_CONTA);
         return;
       }
-      setOtpEnviado(true);
-      setPasso(2);
-      startCountdown();
+      entrarNoCodigo(email);
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleVerify(code: string) {
+  async function handleVerificar(code: string) {
     setErro("");
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
+      const { error } = await createClient().auth.verifyOtp({
+        email: estado.email.trim().toLowerCase(),
         token: code,
         type: "email",
       });
       if (error) {
         setErro(
-          error.code === "over_request_rate_limit" || error.code === "over_email_send_rate_limit"
+          limiteAtingido(error.code)
             ? "Demasiadas tentativas. Espera um minuto antes de tentar novamente."
-            : "Código incorreto ou expirado. Verifica o código no email ou pede um novo."
+            : "Código incorreto ou expirado. Verifica o código no email ou pede um novo.",
         );
         return;
       }
-      setPasso(3);
+      setAguardaCodigo(false);
+      setTemSessao(true);
+      irPara("dados");
     } finally {
       setLoading(false);
     }
@@ -1879,17 +1025,16 @@ export function CadastroForm() {
     setErro("");
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.resend({ type: "signup", email: email.trim().toLowerCase() });
+      const { error } = await createClient().auth.resend({ type: "signup", email: estado.email.trim().toLowerCase() });
       if (error) {
         setErro(
-          error.code === "over_request_rate_limit" || error.code === "over_email_send_rate_limit"
+          limiteAtingido(error.code)
             ? "Aguarda um pouco antes de pedir outro código."
-            : "Não foi possível reenviar o código. Tenta novamente em instantes."
+            : "Não foi possível reenviar o código. Tenta novamente em instantes.",
         );
         return;
       }
-      startCountdown();
+      setCountdown(60);
     } finally {
       setLoading(false);
     }
@@ -1897,32 +1042,20 @@ export function CadastroForm() {
 
   async function handleConcluir() {
     setErro("");
-    const nomeValido = nome.trim().split(" ").filter(Boolean).length >= 2;
-    if (!nomeValido) return;
-    if (tipoUsuario !== "aluno") {
-      const algumDepInvalido = dependentes.some(
-        (d) => d.nome.trim().split(" ").filter(Boolean).length < 2
-      );
-      if (algumDepInvalido) return;
-    }
-
     setLoading(true);
     try {
-      const tel = telefone.trim() || null;
-      const dataNascISO = dataParaISO(dataNasc);
-
       const result = await concluirCadastro({
-        email: email.trim().toLowerCase(),
-        tipo: tipoUsuario,
-        nomeResponsavel: nome.trim(),
-        telefone: tel,
-        contactoEmergencia: contactoEmergencia || null,
-        nif: nif.trim() || null,
-        dataNascimento: dataNascISO,
-        faixaAdulto: faixa || null,
-        grausAdulto: graus,
-        categoriaAdulto: categoria,
-        dependentes: dependentes.map((d) => ({
+        email: estado.email.trim().toLowerCase(),
+        tipo: estado.tipo ?? "aluno",
+        nomeResponsavel: estado.nome.trim(),
+        telefone: estado.telefone.trim() || null,
+        contactoEmergencia: estado.contactoEmergencia || null,
+        nif: estado.nif.trim() || null,
+        dataNascimento: dataParaISO(estado.dataNasc),
+        faixaAdulto: estado.faixa || null,
+        grausAdulto: estado.graus,
+        categoriaAdulto: "adulto",
+        dependentes: estado.filhos.map((d) => ({
           nome: d.nome.trim(),
           dataNasc: dataParaISO(d.dataNasc),
           nif: d.nif.trim() || null,
@@ -1931,90 +1064,101 @@ export function CadastroForm() {
           categoria: d.categoria,
         })),
       });
-
       if (!result.ok) {
         setErro(result.erro ?? "Erro ao concluir registo.");
         return;
       }
-
-      // Clear onboarding flag after successful registration
-      const supabase = createClient();
-      await supabase.auth.updateUser({ data: { onboarding: null } });
-
-      setPasso(4);
+      await createClient().auth.updateUser({ data: { onboarding: null, tipo_cadastro: null } });
+      const s = storage();
+      if (s) apagarRascunho(s);
+      setConcluido(true);
     } finally {
       setLoading(false);
     }
   }
 
+  if (concluido) return <StepPronto nome={estado.nome} onLogin={() => router.push("/login")} />;
+  if (!passo) return <Shell escuro />;
+
+  const comum = {
+    estado,
+    onMudar: mudar,
+    onAvancar: avancar,
+    onVoltar: anterior(passo) ? voltar : undefined,
+    erros: errosPasso(passo, estado, { senha, confirmar }),
+    progresso: progresso(passos, passo),
+  };
+
   switch (passo) {
-    case 0:
+    case "boas_vindas":
+      return <Welcome key={passo} onAvancar={() => irPara("quem")} onLogin={() => router.push("/login")} />;
+    case "quem":
+      return <QuemTreina key={passo} {...comum} />;
+    case "conta":
       return (
-        <StepWelcome
-          onCriar={() => setPasso(1)}
-          onLogin={() => router.push("/login")}
-        />
-      );
-    case 1:
-      return (
-        <StepEmail
-          email={email}
+        <Conta
+          key={passo}
+          {...comum}
+          onAvancar={handleEnviarCodigo}
           senha={senha}
-          confirmarSenha={confirmarSenha}
-          erro={erro}
-          loading={loading}
-          onEmail={setEmail}
+          confirmar={confirmar}
           onSenha={setSenha}
-          onConfirmarSenha={setConfirmarSenha}
-          onBack={() => { setErro(""); setPasso(0); }}
-          onSubmit={handleEnviarCodigo}
-        />
-      );
-    case 2:
-      return (
-        <StepOtp
-          email={email}
-          erro={erro}
+          onConfirmar={setConfirmar}
           loading={loading}
-          onBack={() => { setErro(""); setPasso(1); }}
-          onVerify={handleVerify}
-          onReenviar={handleReenviar}
-          countdown={countdown}
+          erro={erro}
         />
       );
-    case 3:
+    case "codigo":
+      return (
+        <Codigo
+          key={passo}
+          estado={estado}
+          onVoltar={comum.onVoltar}
+          progresso={comum.progresso}
+          onVerificar={handleVerificar}
+          onReenviar={handleReenviar}
+          onEnganei={() => {
+            setAguardaCodigo(false);
+            irPara("conta");
+          }}
+          countdown={countdown}
+          loading={loading}
+          erro={erro}
+          aviso={aviso}
+        />
+      );
+    default:
+      // Temporário (Task 4): os passos depois do código usam o ecrã de dados antigo.
       return (
         <StepDados
-          email={email}
-          tipoUsuario={tipoUsuario}
-          onTipoUsuario={setTipoUsuario}
-          nome={nome}
-          telefone={telefone}
-          dataNasc={dataNasc}
-          contactoEmergencia={contactoEmergencia}
-          categoria={categoria}
-          faixa={faixa}
-          graus={graus}
-          nif={nif}
-          dependentes={dependentes}
-          termoAceito={termoAceito}
-          erro={erro}
+          email={estado.email}
+          tipoUsuario={estado.tipo ?? "aluno"}
+          onTipoUsuario={(t) => mudar({ tipo: t, filhos: comFilho(estado.filhos, t) })}
+          nome={estado.nome}
+          telefone={estado.telefone}
+          dataNasc={estado.dataNasc}
+          contactoEmergencia={estado.contactoEmergencia}
+          categoria="adulto"
+          faixa={estado.faixa}
+          graus={estado.graus}
+          nif={estado.nif}
+          dependentes={estado.filhos}
+          termoAceito={estado.termoAceito}
+          erro={typeof erro === "string" ? erro : ""}
           loading={loading}
-          onNome={setNome}
-          onTelefone={setTelefone}
-          onDataNasc={setDataNasc}
-          onContacto={setContactoEmergencia}
-          onCategoria={handleCategoria}
-          onFaixa={setFaixa}
-          onGraus={setGraus}
-          onNif={setNif}
-          onDependentes={setDependentes}
-          onTermoAceito={setTermoAceito}
-          onBack={() => { setErro(""); setPasso(2); }}
+          onNome={(v) => mudar({ nome: v })}
+          onTelefone={(v) => mudar({ telefone: v })}
+          onDataNasc={(v) => mudar({ dataNasc: v })}
+          onContacto={(v) => mudar({ contactoEmergencia: v })}
+          onCategoria={() => {}}
+          onFaixa={(v) => mudar({ faixa: v })}
+          onGraus={(v) => mudar({ graus: v })}
+          onNif={(v) => mudar({ nif: v })}
+          onDependentes={(filhos) => mudar({ filhos })}
+          onTermoAceito={(v) => mudar({ termoAceito: v })}
+          onBack={voltar}
           onSubmit={handleConcluir}
         />
       );
-    case 4:
-      return <StepPronto nome={nome} onLogin={() => router.push("/login")} />;
   }
 }
