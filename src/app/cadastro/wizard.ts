@@ -1,0 +1,171 @@
+// Lógica pura do wizard de cadastro: sem React nem APIs do browser
+// (a server action importa `classificarEmail`).
+import type { CategoriaFaixa, CorFaixa } from "../../lib/types";
+import { REGRA_SENHA_TEXTO, senhaValida } from "../../lib/senha";
+
+export type TipoUsuario = "aluno" | "responsavel" | "aluno_responsavel";
+export type PassoId =
+  | "boas_vindas"
+  | "quem"
+  | "conta"
+  | "codigo"
+  | "dados"
+  | "faixa"
+  | `filho-${number}`
+  | "contrato"
+  | "rever";
+
+export type Filho = {
+  nome: string;
+  dataNasc: string;
+  nif: string;
+  categoria: CategoriaFaixa;
+  faixa: CorFaixa | "";
+  graus: number;
+};
+
+export type EstadoWizard = {
+  tipo: TipoUsuario | null;
+  email: string;
+  nome: string;
+  telefone: string;
+  dataNasc: string;
+  nif: string;
+  faixa: CorFaixa | "";
+  graus: number;
+  contactoEmergencia: string;
+  filhos: Filho[];
+  termoAceito: boolean;
+};
+
+export const ESTADO_VAZIO: EstadoWizard = {
+  tipo: null,
+  email: "",
+  nome: "",
+  telefone: "",
+  dataNasc: "",
+  nif: "",
+  faixa: "branca",
+  graus: 0,
+  contactoEmergencia: "",
+  filhos: [],
+  termoAceito: false,
+};
+
+export function filhoVazio(): Filho {
+  return { nome: "", dataNasc: "", nif: "", categoria: "infantil", faixa: "branca", graus: 0 };
+}
+
+export function mascaraData(valor: string): string {
+  const nums = valor.replace(/\D/g, "").slice(0, 8);
+  if (nums.length <= 2) return nums;
+  if (nums.length <= 4) return `${nums.slice(0, 2)}/${nums.slice(2)}`;
+  return `${nums.slice(0, 2)}/${nums.slice(2, 4)}/${nums.slice(4)}`;
+}
+
+export function dataParaISO(ddmmaaaa: string): string | null {
+  const nums = ddmmaaaa.replace(/\D/g, "");
+  if (nums.length !== 8) return null;
+  const dia = nums.slice(0, 2);
+  const mes = nums.slice(2, 4);
+  const ano = nums.slice(4, 8);
+  const d = new Date(`${ano}-${mes}-${dia}`);
+  if (isNaN(d.getTime())) return null;
+  return `${ano}-${mes}-${dia}`;
+}
+
+export function calcularIdade(ddmmaaaa: string, hoje: Date = new Date()): number | null {
+  const nums = ddmmaaaa.replace(/\D/g, "");
+  if (nums.length !== 8) return null;
+  const dia = parseInt(nums.slice(0, 2), 10);
+  const mes = parseInt(nums.slice(2, 4), 10) - 1;
+  const ano = parseInt(nums.slice(4, 8), 10);
+  const nasc = new Date(ano, mes, dia);
+  if (isNaN(nasc.getTime())) return null;
+  // O Date "corrige" 31/02 para março: rejeita se dia/mês não voltam iguais.
+  if (nasc.getDate() !== dia || nasc.getMonth() !== mes) return null;
+  let idade = hoje.getFullYear() - nasc.getFullYear();
+  const aindaNaoFezAnos =
+    hoje.getMonth() < nasc.getMonth() ||
+    (hoje.getMonth() === nasc.getMonth() && hoje.getDate() < nasc.getDate());
+  if (aindaNaoFezAnos) idade--;
+  return idade;
+}
+
+export const treinaProprio = (tipo: TipoUsuario | null): boolean =>
+  tipo === "aluno" || tipo === "aluno_responsavel";
+
+export const temFilhos = (tipo: TipoUsuario | null): boolean =>
+  tipo === "responsavel" || tipo === "aluno_responsavel";
+
+export function passosPara(tipo: TipoUsuario | null, nFilhos: number): PassoId[] {
+  const passos: PassoId[] = ["quem", "conta", "codigo", "dados"];
+  if (treinaProprio(tipo)) passos.push("faixa");
+  if (temFilhos(tipo)) for (let i = 0; i < nFilhos; i++) passos.push(`filho-${i}`);
+  passos.push("contrato", "rever");
+  return passos;
+}
+
+export function progresso(passos: PassoId[], atual: PassoId): { numero: number; total: number; pct: number } {
+  const total = passos.length;
+  const numero = passos.indexOf(atual) + 1;
+  return { numero, total, pct: Math.round((numero / total) * 100) };
+}
+
+// Com sessão a conta já existe: não se volta a pedir email/código.
+export function passoPermitido(id: PassoId, temSessao: boolean): PassoId {
+  return temSessao && (id === "boas_vindas" || id === "conta" || id === "codigo") ? "quem" : id;
+}
+
+export function passoAposRemoverFilho(indiceRemovido: number): PassoId {
+  return `filho-${Math.max(0, indiceRemovido - 1)}`;
+}
+
+export function categoriaPorIdade(ddmmaaaa: string, hoje: Date = new Date()): CategoriaFaixa {
+  const idade = calcularIdade(ddmmaaaa, hoje);
+  return idade !== null && idade >= 16 ? "adulto" : "infantil";
+}
+
+const nomeValido = (n: string) => n.trim().split(/\s+/).filter(Boolean).length >= 2;
+const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e.trim());
+
+export function errosPasso(
+  id: PassoId,
+  e: EstadoWizard,
+  extra: { senha?: string; confirmar?: string; hoje?: Date } = {},
+): Record<string, string> {
+  const erros: Record<string, string> = {};
+  if (id === "quem") {
+    if (!e.tipo) erros.tipo = "Escolhe uma opção para continuar.";
+  } else if (id === "conta") {
+    if (!emailValido(e.email)) erros.email = "Indica um email válido.";
+    if (!senhaValida(extra.senha ?? "")) erros.senha = REGRA_SENHA_TEXTO;
+    else if (extra.senha !== extra.confirmar) erros.confirmar = "As senhas não coincidem.";
+  } else if (id === "dados") {
+    if (!nomeValido(e.nome)) erros.nome = "Insere nome e apelido.";
+    if (treinaProprio(e.tipo)) {
+      const idade = calcularIdade(e.dataNasc, extra.hoje);
+      if (idade === null) erros.dataNasc = "Indica a data de nascimento.";
+      else if (idade <= 16) erros.dataNasc = "Menores de 17 anos inscrevem-se através de um pai ou mãe.";
+    }
+  } else if (id.startsWith("filho-")) {
+    const f = e.filhos[Number(id.slice(6))];
+    if (!f || !nomeValido(f.nome)) erros.nome = "Insere nome e apelido do aluno.";
+    if (!f || calcularIdade(f.dataNasc, extra.hoje) === null) erros.dataNasc = "Indica a data de nascimento.";
+  } else if (id === "contrato") {
+    if (!e.termoAceito) erros.termo = "Tens de aceitar o contrato para continuar.";
+  }
+  return erros;
+}
+
+export type EstadoEmail = "confirmado" | "por_confirmar" | "livre";
+
+export function classificarEmail(
+  users: { email?: string | null; email_confirmed_at?: string | null }[],
+  email: string,
+): EstadoEmail {
+  const alvo = email.trim().toLowerCase();
+  const u = users.find((x) => x.email?.trim().toLowerCase() === alvo);
+  if (!u) return "livre";
+  return u.email_confirmed_at ? "confirmado" : "por_confirmar";
+}
