@@ -4,20 +4,20 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { concluirCadastro } from "./cadastro-actions";
-import { enviarCodigo, reenviarCodigo, verificarCodigo } from "./conta-auth";
+import { enviarCodigo, limparOnboarding, reenviarCodigo, verificarCodigo } from "./conta-auth";
 import {
   ESTADO_VAZIO,
-  dataParaISO,
   errosPasso,
   filhoVazio,
   passoAposRemoverFilho,
   passoExistente,
+  paraConcluir,
+  paraInscricaoDeFilho,
   passoPermitido,
   passosPara,
   passosPorPreencher,
   progresso,
   temFilhos,
-  treinaProprio,
   type EstadoWizard,
   type Filho as FilhoT,
   type PassoId,
@@ -61,7 +61,10 @@ export function CadastroForm() {
   const [confirmar, setConfirmar] = useState("");
   const [temSessao, setTemSessao] = useState(false);
   const [aguardaCodigo, setAguardaCodigo] = useState(false);
-  const [aEditar, setAEditar] = useState(false); // aberto pelo "Editar" do Rever
+  // Índice no histórico do Rever que abriu um "Editar": o botão principal volta lá (history.go).
+  const [reverIdx, setReverIdx] = useState<number | null>(null);
+  const aEditar = reverIdx !== null;
+  const [onboardingPendente, setOnboardingPendente] = useState(false);
   const [concluido, setConcluido] = useState(false);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<React.ReactNode>("");
@@ -122,7 +125,7 @@ export function CadastroForm() {
       setErro("");
       setAviso("");
       setAguardaCodigo(p === "codigo");
-      if (p === "rever") setAEditar(false);
+      if (p === "rever") setReverIdx(null);
       setPasso(p);
     }
     window.addEventListener("popstate", onPop);
@@ -140,7 +143,7 @@ export function CadastroForm() {
   function irPara(id: PassoId, substituir = false) {
     setErro("");
     setAviso("");
-    if (id === "rever") setAEditar(false);
+    if (id === "rever") setReverIdx(null);
     setPasso(id);
     const idx = (window.history.state?.idx ?? 0) + (substituir ? 0 : 1);
     if (substituir) window.history.replaceState({ passo: id, idx }, "");
@@ -165,7 +168,11 @@ export function CadastroForm() {
   // Do "quem" o seguinte é sempre "conta", mesmo com o tipo acabado de escolher ainda por aplicar.
   function avancar() {
     if (!passo) return;
-    if (aEditar) return irPara("rever");
+    if (reverIdx !== null) {
+      // Volta à entrada do Rever em vez de empilhar outra: o voltar do Rever vai ao contrato.
+      const atras = (window.history.state?.idx ?? 0) - reverIdx;
+      return atras > 0 ? window.history.go(-atras) : irPara("rever");
+    }
     let prox = passos[passos.indexOf(passo) + 1];
     if (temSessao && (prox === "conta" || prox === "codigo")) prox = "dados";
     if (prox) irPara(prox);
@@ -209,40 +216,25 @@ export function CadastroForm() {
   }
 
   async function handleConcluir() {
-    const result = await comLoading(() =>
-      concluirCadastro({
-        email: estado.email.trim().toLowerCase(),
-        tipo: estado.tipo ?? "aluno",
-        nomeResponsavel: estado.nome.trim(),
-        telefone: estado.telefone.trim() || null,
-        contactoEmergencia: estado.contactoEmergencia || null,
-        nif: estado.nif.trim() || null,
-        // Só quem treina: um "Eu" menor que mudou para responsável não deixa a sua data no perfil do pai.
-        dataNascimento: treinaProprio(estado.tipo) ? dataParaISO(estado.dataNasc) : null,
-        faixaAdulto: estado.faixa || null,
-        grausAdulto: estado.graus,
-        categoriaAdulto: "adulto",
-        dependentes: estado.filhos.map((d) => ({
-          nome: d.nome.trim(),
-          dataNasc: dataParaISO(d.dataNasc),
-          nif: d.nif.trim() || null,
-          faixa: d.faixa || null,
-          graus: d.graus,
-          categoria: d.categoria,
-        })),
-      }).catch(() => ({ ok: false, erro: "Não foi possível concluir. Verifica a ligação e tenta novamente." })),
-    );
+    const semLigacao = { ok: false, erro: "Não foi possível concluir. Verifica a ligação e tenta novamente." };
+    const result = await comLoading(() => concluirCadastro(paraConcluir(estado)).catch(() => semLigacao));
     if (!result.ok) return setErro(result.erro ?? "Erro ao concluir registo.");
-    // A inscrição já está gravada: uma falha aqui não pode levar a pessoa a submeter outra vez.
-    await createClient()
-      .auth.updateUser({ data: { onboarding: null, tipo_cadastro: null } })
-      .catch(() => {});
+    // A inscrição já está gravada: se tirar o onboarding falhar, o Pronto tenta outra vez antes de entrar
+    // (submeter de novo duplicava os filhos).
+    setOnboardingPendente(!(await limparOnboarding()));
     const s = storage();
     if (s) apagarRascunho(s);
     setConcluido(true);
   }
 
-  if (concluido) return <Pronto nome={estado.nome} onEntrar={() => router.push("/perfil")} />;
+  async function handleEntrar() {
+    if (onboardingPendente && !(await comLoading(limparOnboarding))) {
+      return setErro("Não foi possível entrar. Verifica a ligação e tenta outra vez.");
+    }
+    router.push("/perfil");
+  }
+
+  if (concluido) return <Pronto nome={estado.nome} onEntrar={handleEntrar} loading={loading} erro={erro} />;
   if (!passo) return <Shell escuro />;
 
   const comum = {
@@ -296,11 +288,14 @@ export function CadastroForm() {
     case "dados":
       return (
         <Dados
-          key={passo}
+          key={`dados-${estado.tipo}`} // remonta ao passar a responsável: foco no título novo, erros limpos
           {...comum}
+          aviso={aviso}
           onMudarTipo={() => {
-            setAEditar(false);
-            irPara("quem");
+            setReverIdx(null);
+            setEstado((e) => paraInscricaoDeFilho(e));
+            irPara("dados", true);
+            setAviso("Passámos estes dados para o teu filho. Agora preenche os teus, do pai ou mãe.");
           }}
         />
       );
@@ -314,8 +309,9 @@ export function CadastroForm() {
           key={passo}
           {...comum}
           onEditar={(id, voltarAoResumo) => {
+            const idx = window.history.state?.idx ?? 0;
             irPara(id);
-            setAEditar(voltarAoResumo);
+            setReverIdx(voltarAoResumo ? idx : null);
           }}
           onConcluir={handleConcluir}
           pendentes={passosPorPreencher(estado)}
@@ -338,7 +334,9 @@ export function CadastroForm() {
             i > 0
               ? () => {
                   mudar({ filhos: estado.filhos.filter((_, j) => j !== i) });
-                  irPara(passoAposRemoverFilho(i), true);
+                  // Recua para a entrada anterior (o filho de antes ou o Rever): sem toques mortos no voltar.
+                  if ((window.history.state?.idx ?? 0) > 0) window.history.back();
+                  else irPara(passoAposRemoverFilho(i), true);
                 }
               : undefined
           }

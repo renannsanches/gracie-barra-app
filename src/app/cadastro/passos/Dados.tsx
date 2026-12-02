@@ -14,7 +14,8 @@ export function Dados({
   progresso,
   editar,
   onMudarTipo,
-}: PassoProps & { onMudarTipo: () => void }) {
+  aviso,
+}: PassoProps & { onMudarTipo: () => void; aviso?: string }) {
   const t = useTocados(erros);
   const valido = Object.keys(erros).length === 0;
   const responsavel = estado.tipo === "responsavel";
@@ -33,6 +34,9 @@ export function Dados({
       >
         <CabecalhoPasso {...progresso} onVoltar={onVoltar} titulo={responsavel ? "Dados do responsável" : "Os teus dados"} />
         <div className="flex flex-1 flex-col px-7 pt-8">
+          <p aria-live="polite" className={aviso ? "mb-4 rounded-xl border border-line bg-surface px-3.5 py-3 text-sm leading-snug text-fg" : ""}>
+            {aviso}
+          </p>
           <Field label="Nome completo" htmlFor="nome" erro={t.erro("nome")}>
             <TextInput
               id="nome"

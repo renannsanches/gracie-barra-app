@@ -10,6 +10,8 @@ import {
   passoAposRemoverFilho,
   passoExistente,
   passosPorPreencher,
+  paraConcluir,
+  paraInscricaoDeFilho,
   passoPermitido,
   passosPara,
   progresso,
@@ -128,6 +130,38 @@ describe("passosPorPreencher", () => {
     expect(passosPorPreencher(e, hoje)).toEqual(["filho-0", "contrato"]);
     const ok = { ...e, termoAceito: true, filhos: [{ ...filhoVazio(), nome: "Pedro Silva", dataNasc: "01/01/2016" }] };
     expect(passosPorPreencher(ok, hoje)).toEqual([]);
+  });
+});
+
+describe("paraInscricaoDeFilho", () => {
+  it("passa nome, data e NIF do menor para o 1.º filho", () => {
+    const e = { ...ESTADO_VAZIO, tipo: "aluno" as const, nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123" };
+    const r = paraInscricaoDeFilho(e, hoje);
+    expect(r).toMatchObject({ tipo: "responsavel", nome: "", dataNasc: "", nif: "" });
+    expect(r.filhos).toEqual([{ ...filhoVazio(), nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123", categoria: "infantil" }]);
+  });
+  it("reaproveita um filho que já exista", () => {
+    const e = { ...ESTADO_VAZIO, nome: "Ana Lima", dataNasc: "01/06/2009", filhos: [{ ...filhoVazio(), faixa: "cinza" as const }, filhoVazio()] };
+    const r = paraInscricaoDeFilho(e, hoje);
+    expect(r.filhos).toHaveLength(2);
+    expect(r.filhos[0]).toMatchObject({ nome: "Ana Lima", faixa: "cinza", categoria: "adulto" });
+  });
+});
+
+describe("paraConcluir", () => {
+  const filho = { ...filhoVazio(), nome: " Pedro Silva ", dataNasc: "01/01/2016" };
+  const base = { ...ESTADO_VAZIO, email: " A@B.pt ", nome: "Maria Silva", dataNasc: "01/01/1990", faixa: "azul" as const, graus: 2, filhos: [filho] };
+  it("responsavel: sem data nem faixa própria, com filhos", () => {
+    const r = paraConcluir({ ...base, tipo: "responsavel" }, hoje);
+    expect(r).toMatchObject({ email: "a@b.pt", dataNascimento: null, faixaAdulto: null, grausAdulto: 0 });
+    expect(r.dependentes).toEqual([
+      { nome: "Pedro Silva", dataNasc: "2016-01-01", nif: null, faixa: "branca", graus: 0, categoria: "infantil" },
+    ]);
+  });
+  it("aluno: data e faixa, sem filhos", () => {
+    const r = paraConcluir({ ...base, tipo: "aluno" }, hoje);
+    expect(r).toMatchObject({ dataNascimento: "1990-01-01", faixaAdulto: "azul", grausAdulto: 2, categoriaAdulto: "adulto" });
+    expect(r.dependentes).toEqual([]);
   });
 });
 

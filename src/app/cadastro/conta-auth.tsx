@@ -17,6 +17,8 @@ const ERRO_JA_TEM_CONTA = (
   </>
 );
 
+const SEM_LIGACAO = "Sem ligação. Tenta outra vez.";
+
 const AVISO_JA_COMECADO =
   "Já tinhas começado com este email: enviámos um código novo. A senha é a que escolheste da primeira vez.";
 
@@ -25,6 +27,18 @@ const AVISO_JA_COMECADO_LIMITE =
 
 // Sucesso = { aviso } (texto a mostrar no ecrã do código, pode ser vazio).
 export async function enviarCodigo(
+  email: string,
+  senha: string,
+  tipo: TipoUsuario | null,
+): Promise<{ erro: React.ReactNode } | { aviso: string }> {
+  try {
+    return await pedirCodigo(email, senha, tipo);
+  } catch {
+    return { erro: SEM_LIGACAO };
+  }
+}
+
+async function pedirCodigo(
   email: string,
   senha: string,
   tipo: TipoUsuario | null,
@@ -61,17 +75,33 @@ export async function enviarCodigo(
 
 // Devolvem a mensagem de erro, ou null se correu bem.
 export async function verificarCodigo(email: string, token: string): Promise<string | null> {
-  const { error } = await createClient().auth.verifyOtp({ email, token, type: "email" });
+  const { error } = await createClient()
+    .auth.verifyOtp({ email, token, type: "email" })
+    .catch(() => ({ error: { code: "sem_ligacao" } }));
   if (!error) return null;
+  if (error.code === "sem_ligacao") return SEM_LIGACAO;
   return limiteAtingido(error.code)
     ? "Demasiadas tentativas. Espera um minuto antes de tentar novamente."
     : "Código incorreto ou expirado. Verifica o código no email ou pede um novo.";
 }
 
 export async function reenviarCodigo(email: string): Promise<string | null> {
-  const { error } = await createClient().auth.resend({ type: "signup", email });
+  const { error } = await createClient()
+    .auth.resend({ type: "signup", email })
+    .catch(() => ({ error: { code: "sem_ligacao" } }));
   if (!error) return null;
+  if (error.code === "sem_ligacao") return SEM_LIGACAO;
   return limiteAtingido(error.code)
     ? "Aguarda um pouco antes de pedir outro código."
     : "Não foi possível reenviar o código. Tenta novamente em instantes.";
+}
+
+// Tira o onboarding da sessão depois de concluir; false = falhou (o middleware ainda mandava para /cadastro).
+export async function limparOnboarding(): Promise<boolean> {
+  try {
+    const { error } = await createClient().auth.updateUser({ data: { onboarding: null, tipo_cadastro: null } });
+    return !error;
+  } catch {
+    return false;
+  }
 }

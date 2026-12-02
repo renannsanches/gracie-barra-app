@@ -1,6 +1,7 @@
 "use client";
 
 import { labelCorFaixa } from "@/lib/utils";
+import { telefoneParaExibir } from "@/lib/phone";
 import type { CorFaixa } from "@/lib/types";
 import { CabecalhoPasso, ErrorBanner, PrimaryBtn, Shell, type PassoProps } from "../ui";
 import { temFilhos, treinaProprio, type PassoId, type TipoUsuario } from "../wizard";
@@ -87,10 +88,10 @@ export function Rever({
         <div className="flex flex-1 flex-col gap-3 px-7 pt-8">
           {/* Mudar quem treina refaz o percurso a partir daí, por isso não volta logo ao resumo. */}
           <Bloco
-            titulo="Conta"
+            titulo="Quem treina"
             linhas={[
+              ["Quem", e.tipo ? QUEM[e.tipo] : ""],
               ["Email", e.email],
-              ["Quem treina", e.tipo ? QUEM[e.tipo] : ""],
             ]}
             onEditar={() => onEditar("quem", false)}
           />
@@ -99,7 +100,7 @@ export function Rever({
             pendente={pendentes.includes("dados")}
             linhas={[
               ["Nome", e.nome],
-              ["Telemóvel", e.telefone],
+              ["Telemóvel", telefoneParaExibir(e.telefone)],
               ...(treina ? ([["Nascimento", e.dataNasc]] as [string, string][]) : []),
               ["NIF", e.nif],
             ]}

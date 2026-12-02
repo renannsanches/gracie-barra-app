@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmHost, confirmar } from "@/components/ConfirmDialog";
 import type { CategoriaFaixa } from "@/lib/types";
 import {
   BeltPicker,
@@ -38,7 +39,6 @@ export function Filho({
   const [categoriaManual, setCategoriaManual] = useState(
     () => !!dataParaISO(f.dataNasc) && f.categoria !== categoriaPorIdade(f.dataNasc),
   );
-  const primeiroNome = f.nome.trim().split(/\s+/)[0];
 
   function mudar(patch: Partial<FilhoT>) {
     // Faixa que não existe na categoria nova volta a branca.
@@ -74,7 +74,7 @@ export function Filho({
         <CabecalhoPasso
           {...progresso}
           onVoltar={onVoltar}
-          titulo={primeiroNome ? `Dados do ${primeiroNome}` : "Dados do filho"}
+          titulo={`Dados do ${indice + 1}.º filho`}
         />
         <div className="flex flex-1 flex-col px-7 pt-8">
           <Field label="Nome completo" htmlFor="filho-nome" erro={t.erro("nome")}>
@@ -141,7 +141,9 @@ export function Filho({
           {onRemover && (
             <button
               type="button"
-              onClick={onRemover}
+              onClick={async () => {
+                if (await confirmar({ titulo: "Remover este filho?", confirmar: "Remover", destrutivo: true })) onRemover();
+              }}
               className="mt-2 min-h-11 w-full text-sm font-semibold text-destructive"
             >
               Remover este filho
@@ -149,6 +151,8 @@ export function Filho({
           )}
         </div>
       </form>
+      {/* O /cadastro não tem os FeedbackHosts dos layouts da app: o diálogo de confirmar vive aqui. */}
+      <ConfirmHost />
     </Shell>
   );
 }

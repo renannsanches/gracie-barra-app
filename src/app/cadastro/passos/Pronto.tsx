@@ -2,10 +2,20 @@
 
 import { useEffect, useRef } from "react";
 import { ArrowRight, Check } from "lucide-react";
-import { PrimaryBtn, Shell } from "../ui";
+import { ErrorBanner, PrimaryBtn, Shell } from "../ui";
 
 // A sessão já existe: "Entrar na app" vai direto ao Início.
-export function Pronto({ nome, onEntrar }: { nome: string; onEntrar: () => void }) {
+export function Pronto({
+  nome,
+  onEntrar,
+  loading,
+  erro,
+}: {
+  nome: string;
+  onEntrar: () => void;
+  loading: boolean;
+  erro: React.ReactNode;
+}) {
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     h1.current?.focus();
@@ -48,7 +58,12 @@ export function Pronto({ nome, onEntrar }: { nome: string; onEntrar: () => void 
 
         <div className="h-7" />
 
-        <PrimaryBtn onClick={onEntrar} escuro>
+        {erro && (
+          <div className="mb-3 rounded-xl bg-white">
+            <ErrorBanner msg={erro} />
+          </div>
+        )}
+        <PrimaryBtn onClick={onEntrar} loading={loading} escuro>
           Entrar na app
           <ArrowRight size={18} aria-hidden />
         </PrimaryBtn>

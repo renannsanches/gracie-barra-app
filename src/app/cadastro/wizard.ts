@@ -2,6 +2,7 @@
 // (a server action importa `classificarEmail`).
 import type { CategoriaFaixa, CorFaixa } from "../../lib/types";
 import { REGRA_SENHA_TEXTO, senhaValida } from "../../lib/senha";
+import type { concluirCadastro } from "./cadastro-actions";
 
 export type TipoUsuario = "aluno" | "responsavel" | "aluno_responsavel";
 export type PassoId =
@@ -171,6 +172,46 @@ export function errosPasso(
 export function passosPorPreencher(e: EstadoWizard, hoje?: Date): PassoId[] {
   const passos = passosPara(e.tipo, e.filhos.length);
   return passos.slice(passos.indexOf("dados")).filter((p) => Object.keys(errosPasso(p, e, { hoje })).length > 0);
+}
+
+// Menor que começou como "Eu": os seus dados passam para o 1.º filho e o ecrã de dados
+// fica para o pai ou mãe preencher.
+export function paraInscricaoDeFilho(e: EstadoWizard, hoje: Date = new Date()): EstadoWizard {
+  const filho: Filho = {
+    ...(e.filhos[0] ?? filhoVazio()),
+    nome: e.nome,
+    dataNasc: e.dataNasc,
+    nif: e.nif,
+    categoria: categoriaPorIdade(e.dataNasc, hoje),
+  };
+  return { ...e, tipo: "responsavel", nome: "", dataNasc: "", nif: "", filhos: [filho, ...e.filhos.slice(1)] };
+}
+
+// Pedido a concluirCadastro: só vai o que o tipo usa (faixa/data de quem treina, filhos de quem os tem).
+export function paraConcluir(e: EstadoWizard, hoje: Date = new Date()): Parameters<typeof concluirCadastro>[0] {
+  const treina = treinaProprio(e.tipo);
+  return {
+    email: e.email.trim().toLowerCase(),
+    tipo: e.tipo ?? "aluno",
+    nomeResponsavel: e.nome.trim(),
+    telefone: e.telefone.trim() || null,
+    contactoEmergencia: e.contactoEmergencia || null,
+    nif: e.nif.trim() || null,
+    dataNascimento: treina ? dataParaISO(e.dataNasc, hoje) : null,
+    faixaAdulto: treina ? e.faixa || null : null,
+    grausAdulto: treina ? e.graus : 0,
+    categoriaAdulto: "adulto",
+    dependentes: temFilhos(e.tipo)
+      ? e.filhos.map((d) => ({
+          nome: d.nome.trim(),
+          dataNasc: dataParaISO(d.dataNasc, hoje),
+          nif: d.nif.trim() || null,
+          faixa: d.faixa || null,
+          graus: d.graus,
+          categoria: d.categoria,
+        }))
+      : [],
+  };
 }
 
 export type EstadoEmail = "confirmado" | "por_confirmar" | "livre";
