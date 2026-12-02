@@ -4,6 +4,7 @@ import {
   calcularIdade,
   categoriaPorIdade,
   classificarEmail,
+  dataParaISO,
   errosPasso,
   filhoVazio,
   passoAposRemoverFilho,
@@ -54,6 +55,14 @@ describe("datas", () => {
     expect(calcularIdade("15/06/20", hoje)).toBeNull();
     expect(calcularIdade("31/02/2000", hoje)).toBeNull();
   });
+  it("dataParaISO", () => {
+    expect(dataParaISO("31/02/2000", hoje)).toBeNull();
+    expect(dataParaISO("15/06/2010", hoje)).toBe("2010-06-15");
+  });
+  it("futuras e antes de 1900", () => {
+    expect(calcularIdade("01/01/2090", hoje)).toBeNull();
+    expect(calcularIdade("01/01/1850", hoje)).toBeNull();
+  });
   it("categoriaPorIdade", () => {
     expect(categoriaPorIdade("01/01/2012", hoje)).toBe("infantil");
     expect(categoriaPorIdade("01/01/2000", hoje)).toBe("adulto");
@@ -73,6 +82,12 @@ describe("errosPasso", () => {
     expect(errosPasso("dados", { ...base, nome: "João Silva", dataNasc: "01/01/2012" }, { hoje })).toMatchObject({
       dataNasc: "Menores de 17 anos inscrevem-se através de um pai ou mãe.",
     }));
+  it("data futura", () =>
+    expect(errosPasso("dados", { ...base, nome: "João Silva", dataNasc: "01/01/2090" }, { hoje })).toHaveProperty("dataNasc"));
+  it("17 anos exatos ok, 16 menor", () => {
+    expect(errosPasso("dados", { ...base, nome: "João Silva", dataNasc: "02/12/2009" }, { hoje })).not.toHaveProperty("dataNasc");
+    expect(errosPasso("dados", { ...base, nome: "João Silva", dataNasc: "03/12/2009" }, { hoje })).toHaveProperty("dataNasc");
+  });
   it("responsavel sem data", () =>
     expect(errosPasso("dados", { ...ESTADO_VAZIO, tipo: "responsavel", nome: "Maria Silva", dataNasc: "" })).toEqual({}));
   it("filho", () =>

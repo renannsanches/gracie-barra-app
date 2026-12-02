@@ -63,27 +63,28 @@ export function mascaraData(valor: string): string {
   return `${nums.slice(0, 2)}/${nums.slice(2, 4)}/${nums.slice(4)}`;
 }
 
-export function dataParaISO(ddmmaaaa: string): string | null {
-  const nums = ddmmaaaa.replace(/\D/g, "");
-  if (nums.length !== 8) return null;
-  const dia = nums.slice(0, 2);
-  const mes = nums.slice(2, 4);
-  const ano = nums.slice(4, 8);
-  const d = new Date(`${ano}-${mes}-${dia}`);
-  if (isNaN(d.getTime())) return null;
-  return `${ano}-${mes}-${dia}`;
-}
-
-export function calcularIdade(ddmmaaaa: string, hoje: Date = new Date()): number | null {
+// Data de nascimento válida: existe no calendário (o Date "corrige" 31/02 para
+// março, por isso compara dia/mês de volta), ano >= 1900 e não é futura.
+function lerData(ddmmaaaa: string, hoje: Date): { nasc: Date; iso: string } | null {
   const nums = ddmmaaaa.replace(/\D/g, "");
   if (nums.length !== 8) return null;
   const dia = parseInt(nums.slice(0, 2), 10);
   const mes = parseInt(nums.slice(2, 4), 10) - 1;
   const ano = parseInt(nums.slice(4, 8), 10);
   const nasc = new Date(ano, mes, dia);
-  if (isNaN(nasc.getTime())) return null;
-  // O Date "corrige" 31/02 para março: rejeita se dia/mês não voltam iguais.
-  if (nasc.getDate() !== dia || nasc.getMonth() !== mes) return null;
+  if (isNaN(nasc.getTime()) || nasc.getDate() !== dia || nasc.getMonth() !== mes) return null;
+  if (ano < 1900 || nasc > hoje) return null;
+  return { nasc, iso: `${nums.slice(4, 8)}-${nums.slice(2, 4)}-${nums.slice(0, 2)}` };
+}
+
+export function dataParaISO(ddmmaaaa: string, hoje: Date = new Date()): string | null {
+  return lerData(ddmmaaaa, hoje)?.iso ?? null;
+}
+
+export function calcularIdade(ddmmaaaa: string, hoje: Date = new Date()): number | null {
+  const d = lerData(ddmmaaaa, hoje);
+  if (!d) return null;
+  const nasc = d.nasc;
   let idade = hoje.getFullYear() - nasc.getFullYear();
   const aindaNaoFezAnos =
     hoje.getMonth() < nasc.getMonth() ||
