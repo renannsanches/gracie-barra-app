@@ -39,6 +39,26 @@ describe("rascunho storage", () => {
   });
 });
 
+describe("validação do rascunho lido", () => {
+  const ler = (o: object) => {
+    const s = fake();
+    s.m.set(CHAVE_RASCUNHO, JSON.stringify({ versao: 1, aguardaCodigo: false, estado: {}, ...o }));
+    return lerRascunho(s);
+  };
+  it("passo", () => {
+    expect(ler({ passo: "lixo" })).toBeNull();
+    expect(ler({ passo: undefined })).toBeNull();
+    expect(ler({ passo: "filho-2" })?.passo).toBe("filho-2");
+  });
+  it("tipos do estado", () => {
+    const r = ler({ passo: "dados", aguardaCodigo: "x", estado: { tipo: 5, filhos: "x", nome: 3 } })!;
+    expect(r.estado.tipo).toBeNull();
+    expect(r.estado.filhos).toEqual([]);
+    expect(r.estado.nome).toBe("");
+    expect(r.aguardaCodigo).toBe(false);
+  });
+});
+
 describe("passoInicial", () => {
   it("sem sessão", () => {
     const e = est({ email: "a@b.pt" });

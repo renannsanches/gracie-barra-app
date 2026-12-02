@@ -8,9 +8,30 @@ export type Rascunho = { versao: 1; passo: PassoId; aguardaCodigo: boolean; esta
 
 const CHAVES = Object.keys(ESTADO_VAZIO) as (keyof EstadoWizard)[];
 
+const TIPOS = ["aluno", "responsavel", "aluno_responsavel"];
+const FIXOS = ["boas_vindas", "quem", "conta", "codigo", "dados", "faixa", "contrato", "rever"];
+
+function passoValido(p: unknown): p is PassoId {
+  return typeof p === "string" && (FIXOS.includes(p) || /^filho-\d+$/.test(p));
+}
+
+// Valor lido do disco só passa se o tipo bater com o de ESTADO_VAZIO.
+function valorValido(k: keyof EstadoWizard, v: unknown): boolean {
+  if (k === "tipo") return v === null || (typeof v === "string" && TIPOS.includes(v));
+  if (k === "filhos") return Array.isArray(v);
+  return typeof v === typeof ESTADO_VAZIO[k];
+}
+
 function soChavesConhecidas(e: Partial<EstadoWizard>): EstadoWizard {
   const out: Record<string, unknown> = {};
-  for (const k of CHAVES) out[k] = e[k] !== undefined ? e[k] : ESTADO_VAZIO[k];
+  for (const k of CHAVES) {
+    const v = e[k];
+    if (k === "filhos") {
+      out[k] = valorValido(k, v) ? (v as unknown[]).filter((f) => f && typeof f === "object") : [];
+    } else {
+      out[k] = valorValido(k, v) ? v : ESTADO_VAZIO[k];
+    }
+  }
   return out as EstadoWizard;
 }
 
@@ -19,7 +40,7 @@ export function lerRascunho(s: Pick<Storage, "getItem">): Rascunho | null {
     const raw = s.getItem(CHAVE_RASCUNHO);
     if (!raw) return null;
     const r = JSON.parse(raw);
-    if (!r || r.versao !== 1 || !r.estado || typeof r.estado !== "object") return null;
+    if (!r || r.versao !== 1 || !r.estado || typeof r.estado !== "object" || !passoValido(r.passo)) return null;
     return {
       versao: 1,
       passo: r.passo,
