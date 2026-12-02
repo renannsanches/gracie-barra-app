@@ -76,7 +76,7 @@ npm run test:e2e:report   # ver relatório HTML do último run
 **Fluxos testados:**
 | Spec | Fluxo |
 |------|-------|
-| `cadastro.spec.ts` | Redirecionamentos de auth + fluxo de cadastro com utilizador fresh |
+| `cadastro.spec.ts` | Redirecionamentos de auth; com utilizadores descartáveis em onboarding (criados e apagados pelo spec, com dependentes, mensalidades e `aluno_modalidades`): login → "Quem vai treinar?", wizard do responsável que inscreve um filho até "Tudo pronto" (confere `perfil = responsavel` e 1 linha em `dependentes`) e recarregar no ecrã do filho retoma-o com o nome preenchido |
 | `presenca.spec.ts` | Geração de QR Code + countdown + expiração |
 | `financeiro.spec.ts` | Marcar mensalidade como paga + desmarcar (admin) |
 | `gamificacao.spec.ts` | Pílulas do Início (/perfil), /conquistas, abas do /ranking (aluno de teste fica oculto do ranking) |
@@ -327,17 +327,21 @@ Fluxo manual no tablet (sem QR): pesquisa aluno por nome → selecciona aula dis
 
 **Reservas (`/aulas`):** o componente `AulasView` busca lista de alunos bloqueados financeiramente e desabilita o botão de reserva com aviso âmbar.
 
-### 6.5 Cadastro — fluxo multi-step e 3 tipos de perfil
+### 6.5 Cadastro — wizard, um assunto por ecrã, 3 tipos de perfil
 
-O cadastro aceita 3 tipos de inscrição:
-- **Aluno** — conta própria com login, perfil de aluno
-- **Responsável** — conta própria com login, sem faixa, gere dependentes
-- **Aluno e Responsável** — conta própria com login, tem perfil de aluno E pode ter dependentes
+O cadastro aceita 3 tipos de inscrição (ecrã "Quem vai treinar?"):
+- **Eu** (`aluno`) — conta própria com login, perfil de aluno
+- **O meu filho / filha** (`responsavel`) — conta própria com login, sem faixa, gere dependentes
+- **Eu e o meu filho** (`aluno_responsavel`) — conta própria com login, tem perfil de aluno E dependentes
 
-Steps:
-1. Email + password (`supabase.auth.signUp`) + código OTP de confirmação (`verifyOtp`)
-2. Tipo de perfil
-3. Dados pessoais + dependentes (se aplicável) + NIF + aceitar contrato
+Ecrãs (`src/app/cadastro/passos/`, orquestrados por `CadastroForm.tsx`; ordem e validação em `wizard.ts`):
+Boas-vindas → **Quem** → Conta (email + password, `signUp` com `user_metadata { onboarding: true, tipo_cadastro }`) → Código (OTP, `verifyOtp`) → Dados (nome, telemóvel, data de nascimento, NIF; "Dados do responsável" no tipo `responsavel`) → Faixa (só quem treina) → um ecrã por filho ("Dados do N.º filho", "+ Adicionar outro filho", "Remover este filho" a partir do 2.º) → Emergência e contrato → Rever ("Está tudo certo?", cada bloco com "Editar" que volta ao resumo) → Pronto.
+- **Quem vem primeiro**, antes da conta, para só se pedirem os dados de quem treina. Com sessão em onboarding (ex.: login a meio) não há Boas-vindas, Conta nem Código: abre em Quem, ou em Dados se `tipo_cadastro` já estiver na sessão
+- **Rascunho** em `localStorage["cadastro-rascunho"]` (`rascunho.ts`), a cada mudança e **sem a password**; recarregar retoma o mesmo ecrã. O rascunho só se usa se o email bater com o da sessão; apaga-se ao concluir. O voltar do browser recua um ecrã (nunca para Conta/Código com sessão)
+- **Email já usado:** a server action `estadoEmail` classifica-o (`classificarEmail`): `confirmado` → "Este email já tem conta" com link para `/login`; `por_confirmar` → reenvia o código (`auth.resend`) e avisa que a senha é a da primeira vez; `livre` → `signUp`
+- **Data de nascimento obrigatória para quem treina** (o próprio e cada filho). Quem escolhe "Eu" com 16 anos ou menos vê o aviso de menor e o botão "Mudar para inscrição de filho" (os dados passam para o 1.º filho e o tipo para `responsavel`)
+- **Faixa branca por defeito** ("Estou a começar" pré-escolhido; "Já treino" abre faixa e graus). A **categoria do filho** sai da idade (≥16 anos adulto, senão infantil) até a pessoa a mudar à mão
+- Ao concluir, `user_metadata.onboarding` e `tipo_cadastro` são limpos (`limparOnboarding`); se isso falhar, o Pronto tenta outra vez antes de entrar, sem submeter de novo
 
 Ao concluir cadastro (`src/app/cadastro/cadastro-actions.ts`):
 - `user_metadata.onboarding` é limpo → middleware liberta o acesso
@@ -545,7 +549,10 @@ Interfaces também em `types.ts`: `Profile`, `Mensalidade`, `ItemMensalidade`, `
 | `tema.ts` | Regras puras do modo escuro (`ROTAS_COM_TEMA`, `scriptTema()`) |
 | `senha.ts` / `login-client.ts` | Regra de password (8+ caracteres com maiúscula, minúscula e número — tem de bater com a policy do Supabase Auth) e login pelo route handler |
 | `send-contract-email.ts` / `mailer.ts` | Email do contrato (Nodemailer/Gmail) |
+| `contrato.ts` | `URL_CONTRATO_PDF` — o PDF do contrato (link no `/cadastro` e anexo do email) |
 | `phone.ts` / `utils.ts` | Formatação de telefone; `cn()` e utilitários |
+
+O cadastro tem a lógica pura ao lado da rota, não em `src/lib/`: `src/app/cadastro/wizard.ts` (ecrãs por tipo, progresso, validação por ecrã, datas e idade, passagem de menor para filho, pedido a `concluirCadastro`, `classificarEmail`) e `rascunho.ts` (rascunho no `localStorage` e ecrã de retoma), ambos testados com vitest; `ui.tsx` tem os primitivos dos ecrãs e `conta-auth.tsx` as chamadas ao Supabase Auth.
 
 A lógica dos lançamentos financeiros e da aula experimental não tem biblioteca própria: está em `src/app/admin/financeiro/contas/actions.ts` e `src/app/aula-experimental/actions.ts`.
 
@@ -630,12 +637,12 @@ Utilitários: `pt-header` (40px ou notch + 16px), `pt-safe`, `pb-safe`, `pb-shee
 | Valores da academia e regras de negócio escritos no código | ~50 sítios com o nome da academia, WhatsApp e "Carlos" em textos, bloqueio de 10 dias copiado em 5 ficheiros — inventário na secção 16; resolve-se no item **1.3** | Alta (só para comercialização) |
 | Dia de vencimento por defeito inconsistente | `/cadastro` gera mensalidades no dia 5 (`cadastro-actions.ts`), mas `NovoAlunoForm.tsx` sugere dia 10 | Baixa |
 | Locale misturado na moeda | `FinanceiroView.tsx` formata EUR com `pt-BR`; o resto da app usa `pt-PT` | Baixa |
-| Testes E2E cobrem 7 fluxos (`cadastro`, `presenca`, `financeiro`, `gamificacao`, `feed`, `tema`, `reset-senha`); `financeiro.spec.ts` tem 2 testes que falham na árvore limpa ("marks mensalidade as pago" / "unmarks"): **19/21 no staging é o estado de referência** (era "7/9" quando se contava só a produção). Testes unitários (8 ficheiros) só para a lógica pura de `src/lib` (gamificação, feed, Início, push, tema, relatório de alunos) | Risco em refactors; não culpar a mudança em curso pelas 2 falhas sem confirmar | Média |
+| Testes E2E cobrem 7 fluxos (`cadastro`, `presenca`, `financeiro`, `gamificacao`, `feed`, `tema`, `reset-senha`); `financeiro.spec.ts` tem 2 testes que falham na árvore limpa ("marks mensalidade as pago" / "unmarks"): **19/21 no staging é o estado de referência** (era "7/9" quando se contava só a produção); o `cadastro.spec.ts` cobre o wizard (+2 testes desde 2026-12-02, por isso 21/23 com o schema do staging igual ao do código). Testes unitários (12 ficheiros) para a lógica pura de `src/lib` (gamificação, feed, Início, push, tema, relatório de alunos, ambiente, presença manual) e do wizard de cadastro (`src/app/cadastro/wizard.ts`, `rascunho.ts`) | Risco em refactors; não culpar a mudança em curso pelas 2 falhas sem confirmar | Média |
 | Restos do E2E em produção | Os E2E correram na produção até ao T2. **Feito em 2026-11-13:** os 13 perfis órfãos `e2e-cadastro-…@graciebarrafamalicao.app` (o spec apagava o utilizador e deixava o perfil; corrigido no T2) foram apagados de `public.profiles` com 2 linhas de `aluno_modalidades`; backup em `supabase_migrations.profiles_backup_20261113` e `supabase_migrations.aluno_modalidades_backup_20261113` (**não apagar**) e em `supabase/backups/profiles_e2e_orfaos_2026-11-13.json`. **Falta:** os utilizadores de teste `test-aluno@…` e `test-admin@…` (ocultos do ranking) com os seus perfis e dados de E2E — apagar do Auth só com backup + confirmação do dono (§11) | Baixa |
 | Cadastro sem rollback transaccional | Perfis parciais se mensalidades falharem | Média |
 | Uploads de Storage não atómicos | Ficheiros órfãos se DB falhar a seguir | Média |
 | Race condition na capacidade de aulas | Exceder lotação com utilizadores simultâneos | Baixa (academia pequena) |
-| Componentes com 900+ linhas | `CadastroForm.tsx` (~2020), `AlunoEditView.tsx` (~1580), `ContaView.tsx` (~910, ainda a crescer) — difíceis de manter | Baixa |
+| Componentes com 900+ linhas | `AlunoEditView.tsx` (~1580), `ContaView.tsx` (~910, ainda a crescer) — difíceis de manter. O `CadastroForm.tsx` (era ~2020) passou a ~350 linhas com o wizard: os ecrãs estão em `src/app/cadastro/passos/` | Baixa |
 | ~36 avisos de lint em código legado | 0 erros. 23 vêm de regras rebaixadas a aviso em `eslint.config.mjs` (`no-explicit-any` 11, `set-state-in-effect` 9, `purity` 3); os outros 13 são `no-unused-vars` 7, `no-img-element` 5, `exhaustive-deps` 1. Voltar a erro depois de corrigidos | Baixa |
 | Código/ficheiros mortos | `src/components/FaixaBelt.tsx` (ninguém importa); `@radix-ui/react-toast`, `react-avatar`, `react-separator` instalados sem uso; `public/fonts/* - Copia.woff2` duplicados; `img_2303.jpeg_…jpg` solto na raiz | Baixa |
 | `router.push` em vez de `<Link>` e overlays `fixed inset-0` à mão | ~22 `router.push` (a maioria redirecciona após acção); `GaleriaAlbumView.tsx` (lightbox) e `TabletScanner.tsx` ainda não usam `ui/dialog` | Baixa |
