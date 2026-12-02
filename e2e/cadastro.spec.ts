@@ -1,50 +1,82 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "crypto";
 
 // This spec needs a fresh unauthenticated session — no stored state
 test.use({ storageState: { cookies: [], origins: [] } });
 
-let throwawayUserId: string | undefined;
+const admin = () =>
+  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 
-test.beforeAll(async () => {
-  const admin = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
+// Utilizadores descartáveis criados por este ficheiro: o afterAll apaga-os todos (mesmo com falhas)
+const criados: string[] = [];
 
-  const testEmail = `e2e-cadastro-${Date.now()}@graciebarrafamalicao.app`;
-  const testPassword = "PlaywrightCadastro123!";
-
-  // Create user already confirmed but with onboarding flag set
-  const { data, error } = await admin.auth.admin.createUser({
-    email: testEmail,
-    password: testPassword,
+async function criarUtilizador(etiqueta: string) {
+  const email = `e2e-cadastro-${etiqueta}-${Date.now()}@graciebarrafamalicao.app`;
+  const password = `E2e!${randomUUID()}Aa1`;
+  const db = admin();
+  const { data, error } = await db.auth.admin.createUser({
+    email,
+    password,
     email_confirm: true,
     user_metadata: { onboarding: true },
   });
+  if (error || !data.user) throw new Error(`Failed to create throwaway user: ${error?.message}`);
+  criados.push(data.user.id);
+  // Como o global-setup: utilizadores de teste fora do ranking
+  await db.from("profiles").update({ ocultar_ranking: true }).eq("id", data.user.id);
+  return { id: data.user.id, email, password };
+}
 
-  if (error || !data.user) {
-    throw new Error(`Failed to create throwaway user: ${error?.message}`);
-  }
+async function apagarUtilizador(id: string) {
+  const db = admin();
+  const { data: deps } = await db.from("dependentes").select("dependente_id").eq("responsavel_id", id);
+  const depIds = (deps ?? []).map((d) => d.dependente_id as string);
+  const todos = [...depIds, id];
+  await db.from("mensalidades").delete().in("aluno_id", todos);
+  await db.from("aluno_modalidades").delete().in("aluno_id", todos);
+  await db.from("dependentes").delete().eq("responsavel_id", id);
+  // O perfil não cai com o utilizador (profiles sem FK para auth.users): apagar os dois
+  if (depIds.length) await db.from("profiles").delete().in("id", depIds);
+  await db.from("profiles").delete().eq("id", id);
+  await db.auth.admin.deleteUser(id);
+}
 
-  throwawayUserId = data.user.id;
+async function entrar(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.fill('input[type="email"]', email);
+  await page.fill('input[type="password"]', password);
+  await page.click('button[type="submit"]');
+  // Middleware sees onboarding flag → forces /cadastro
+  await expect(page).toHaveURL(/\/cadastro/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Quem vai treinar?" })).toBeVisible({ timeout: 10_000 });
+}
 
-  // Store credentials for tests to use
-  process.env._E2E_CADASTRO_EMAIL = testEmail;
-  process.env._E2E_CADASTRO_PASSWORD = testPassword;
-});
+const continuar = (page: Page) => page.getByRole("button", { name: "Continuar", exact: true }).click();
+
+// Quem → "O meu filho / filha" → dados do responsável → ecrã do 1.º filho
+async function ateAoPrimeiroFilho(page: Page) {
+  await page.getByRole("button", { name: /O meu filho \/ filha/ }).click();
+  await expect(page.getByRole("heading", { name: "Dados do responsável" })).toBeVisible();
+  await page.getByLabel("Nome completo").fill("Maria Teste");
+  await page.getByLabel("Telemóvel").click();
+  await page.getByLabel("Telemóvel").press("End");
+  await page.getByLabel("Telemóvel").pressSequentially("912345678");
+  await page.getByLabel("NIF").fill("123456789");
+  await continuar(page);
+  await expect(page.getByRole("heading", { name: "Dados do 1.º filho" })).toBeVisible();
+}
 
 test.afterAll(async () => {
-  if (!throwawayUserId) return;
-  const admin = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
-  // O perfil não cai com o utilizador (profiles sem FK para auth.users): apagar os dois
-  await admin.from("profiles").delete().eq("id", throwawayUserId);
-  await admin.auth.admin.deleteUser(throwawayUserId);
+  for (const id of criados) {
+    try {
+      await apagarUtilizador(id);
+    } catch (e) {
+      console.error(`[cadastro.spec] limpeza falhou para ${id}:`, e);
+    }
+  }
 });
 
 test.describe("Autenticação — redirecionamentos", () => {
@@ -61,17 +93,48 @@ test.describe("Autenticação — redirecionamentos", () => {
 
 test.describe("Cadastro — fluxo de registo", () => {
   test("user with onboarding flag → redirected to /cadastro after login", async ({ page }) => {
-    const email = process.env._E2E_CADASTRO_EMAIL!;
-    const password = process.env._E2E_CADASTRO_PASSWORD!;
+    const u = await criarUtilizador("redirect");
+    // entrar() já verifica o redirect para /cadastro e o ecrã "Quem vai treinar?"
+    await entrar(page, u.email, u.password);
+  });
 
-    await page.goto("/login");
-    await page.fill('input[type="email"]', email);
-    await page.fill('input[type="password"]', password);
-    await page.click('button[type="submit"]');
+  test("responsável inscreve filho", async ({ page }) => {
+    const u = await criarUtilizador("responsavel");
+    await entrar(page, u.email, u.password);
+    await ateAoPrimeiroFilho(page);
 
-    // Middleware sees onboarding flag → forces /cadastro
-    await expect(page).toHaveURL(/\/cadastro/, { timeout: 15_000 });
-    // Onboarding step 0 — tipo selection buttons visible
-    await expect(page.getByText(/Aluno|Responsável/i).first()).toBeVisible({ timeout: 5_000 });
+    await page.getByLabel("Nome completo").fill("Pedro Teste");
+    await page.getByLabel("Data de nascimento").fill("01012016");
+    await continuar(page);
+
+    await expect(page.getByRole("heading", { name: "Emergência e contrato" })).toBeVisible();
+    await page.getByLabel("Contacto de emergência").fill("Maria Teste · +351 912 345 678");
+    await page.getByLabel(/Declaro que estou de acordo/).check();
+    await continuar(page);
+
+    await expect(page.getByRole("heading", { name: "Está tudo certo?" })).toBeVisible();
+    await expect(page.getByText("Pedro Teste")).toBeVisible();
+    await page.getByTestId("btn-concluir-cadastro").click();
+    await expect(page.getByRole("heading", { name: /Tudo pronto/ })).toBeVisible({ timeout: 20_000 });
+
+    const db = admin();
+    const { data: perfil } = await db.from("profiles").select("perfil").eq("id", u.id).single();
+    expect(perfil?.perfil).toBe("responsavel");
+    const { data: deps } = await db.from("dependentes").select("dependente_id").eq("responsavel_id", u.id);
+    expect(deps).toHaveLength(1);
+    // Dependente fora do ranking até o afterAll o apagar
+    await db.from("profiles").update({ ocultar_ranking: true }).eq("id", deps![0].dependente_id);
+  });
+
+  test("recarregar no meio retoma o mesmo ecrã", async ({ page }) => {
+    const u = await criarUtilizador("reload");
+    await entrar(page, u.email, u.password);
+    await ateAoPrimeiroFilho(page);
+
+    await page.getByLabel("Nome completo").fill("Pedro Teste");
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "Dados do 1.º filho" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByLabel("Nome completo")).toHaveValue("Pedro Teste");
   });
 });
