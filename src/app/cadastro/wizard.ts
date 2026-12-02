@@ -170,6 +170,7 @@ export function errosPasso(
 
 // Ecrãs de dados (depois do código) que ainda têm erros: o Rever não deixa concluir com eles.
 export function passosPorPreencher(e: EstadoWizard, hoje?: Date): PassoId[] {
+  if (!e.tipo) return ["quem"];
   const passos = passosPara(e.tipo, e.filhos.length);
   return passos.slice(passos.indexOf("dados")).filter((p) => Object.keys(errosPasso(p, e, { hoje })).length > 0);
 }

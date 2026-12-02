@@ -169,6 +169,17 @@ describe("paraConcluir", () => {
     expect(r).toMatchObject({ dataNascimento: "1990-01-01", faixaAdulto: "azul", grausAdulto: 2, categoriaAdulto: "adulto" });
     expect(r.dependentes).toEqual([]);
   });
+  it("aluno_responsavel: data e faixa próprias e filhos", () => {
+    const r = paraConcluir({ ...base, tipo: "aluno_responsavel" }, hoje);
+    expect(r).toMatchObject({ tipo: "aluno_responsavel", dataNascimento: "1990-01-01", faixaAdulto: "azul", grausAdulto: 2 });
+    expect(r.dependentes).toHaveLength(1);
+  });
+});
+
+describe("passosPorPreencher", () => {
+  it("sem tipo manda escolher quem treina", () => {
+    expect(passosPorPreencher({ ...ESTADO_VAZIO, nome: "Ana Lima" }, hoje)).toEqual(["quem"]);
+  });
 });
 
 describe("classificarEmail", () => {

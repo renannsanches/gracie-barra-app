@@ -19,7 +19,7 @@
 - A senha nunca entra no rascunho nem no `localStorage`.
 - A assinatura de `concluirCadastro` em `cadastro-actions.ts` não muda.
 - Nada de `window.confirm`/`alert`. Erros de validação inline; erros de servidor em `ErrorBanner`.
-- Testes e2e e dev correm contra o staging (`.env.local` → `luakxrtecetdkccoctzm`).
+- Testes e2e e dev: não há BD de teste com o schema de Famalicão (o `luakxrtecetdkccoctzm` passou a ser do academia-app em 2026-11-13). O Concluir valida-se à mão depois do deploy.
 
 ## Review Focus
 

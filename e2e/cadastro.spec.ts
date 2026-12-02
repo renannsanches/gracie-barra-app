@@ -30,18 +30,24 @@ async function criarUtilizador(etiqueta: string) {
   return { id: data.user.id, email, password };
 }
 
+// Falha alto se uma limpeza não correr (antes, erros ignorados deixaram perfis órfãos)
+function ok<T extends { error: { message: string } | null }>(r: T, o_que: string): T {
+  if (r.error) throw new Error(`Limpeza falhou (${o_que}): ${r.error.message}`);
+  return r;
+}
+
 async function apagarUtilizador(id: string) {
   const db = admin();
-  const { data: deps } = await db.from("dependentes").select("dependente_id").eq("responsavel_id", id);
+  const { data: deps } = ok(await db.from("dependentes").select("dependente_id").eq("responsavel_id", id), "ler dependentes");
   const depIds = (deps ?? []).map((d) => d.dependente_id as string);
   const todos = [...depIds, id];
-  await db.from("mensalidades").delete().in("aluno_id", todos);
-  await db.from("aluno_modalidades").delete().in("aluno_id", todos);
-  await db.from("dependentes").delete().eq("responsavel_id", id);
+  ok(await db.from("mensalidades").delete().in("aluno_id", todos), "mensalidades");
+  ok(await db.from("aluno_modalidades").delete().in("aluno_id", todos), "aluno_modalidades");
+  ok(await db.from("dependentes").delete().eq("responsavel_id", id), "dependentes");
   // O perfil não cai com o utilizador (profiles sem FK para auth.users): apagar os dois
-  if (depIds.length) await db.from("profiles").delete().in("id", depIds);
-  await db.from("profiles").delete().eq("id", id);
-  await db.auth.admin.deleteUser(id);
+  if (depIds.length) ok(await db.from("profiles").delete().in("id", depIds), "perfis dos dependentes");
+  ok(await db.from("profiles").delete().eq("id", id), "perfil");
+  ok(await db.auth.admin.deleteUser(id), "utilizador do Auth");
 }
 
 async function entrar(page: Page, email: string, password: string) {
@@ -99,6 +105,9 @@ test.describe("Cadastro — fluxo de registo", () => {
   });
 
   test("responsável inscreve filho", async ({ page }) => {
+    // Concluir grava perfis, dependentes e mensalidades: só numa BD de teste com o schema de Famalicão
+    // (hoje não há nenhuma; o luakxr… é do academia-app). Ligar com E2E_CONCLUIR=1.
+    test.skip(process.env.E2E_CONCLUIR !== "1", "Concluir só com E2E_CONCLUIR=1 numa BD de teste de Famalicão");
     const u = await criarUtilizador("responsavel");
     await entrar(page, u.email, u.password);
     await ateAoPrimeiroFilho(page);

@@ -88,5 +88,6 @@ export function passoInicial(p: {
     if (r.aguardaCodigo) return { passo: "codigo", estado: r.estado };
     if (r.passo === "quem" || r.passo === "conta") return { passo: r.passo, estado: r.estado };
   }
-  return { passo: "boas_vindas", estado: ESTADO_VAZIO };
+  // Rascunho depois do código sem sessão (ex.: "já tem conta" → login): Boas-vindas, mas os dados ficam.
+  return { passo: "boas_vindas", estado: r?.estado ?? ESTADO_VAZIO };
 }

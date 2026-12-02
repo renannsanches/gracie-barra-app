@@ -66,7 +66,10 @@ describe("passoInicial", () => {
     expect(c.passo).toBe("codigo");
     expect(c.estado.email).toBe("a@b.pt");
     expect(passoInicial({ sessao: null, rascunho: rasc({ passo: "conta" }) }).passo).toBe("conta");
-    expect(passoInicial({ sessao: null, rascunho: rasc({ passo: "dados" }) }).passo).toBe("boas_vindas");
+    // Depois do código, sem sessão (ex.: "já tem conta" → login): volta às Boas-vindas mas guarda os dados
+    const d = passoInicial({ sessao: null, rascunho: rasc({ passo: "dados", estado: est({ email: "a@b.pt", nome: "Ana" }) }) });
+    expect(d.passo).toBe("boas_vindas");
+    expect(d.estado).toMatchObject({ email: "a@b.pt", nome: "Ana" });
     const v = passoInicial({ sessao: null, rascunho: null });
     expect(v).toEqual({ passo: "boas_vindas", estado: ESTADO_VAZIO });
   });

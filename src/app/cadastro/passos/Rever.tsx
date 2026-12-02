@@ -94,6 +94,7 @@ export function Rever({
               ["Email", e.email],
             ]}
             onEditar={() => onEditar("quem", false)}
+            pendente={pendentes.includes("quem")}
           />
           <Bloco
             titulo={treina ? "Tu" : "Responsável"}
