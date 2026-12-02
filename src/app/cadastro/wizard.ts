@@ -177,14 +177,17 @@ export function passosPorPreencher(e: EstadoWizard, hoje?: Date): PassoId[] {
 // Menor que começou como "Eu": os seus dados passam para o 1.º filho e o ecrã de dados
 // fica para o pai ou mãe preencher.
 export function paraInscricaoDeFilho(e: EstadoWizard, hoje: Date = new Date()): EstadoWizard {
+  // Um 1.º filho já com nome fica: o menor entra à frente dele em vez de o substituir.
+  const reaproveita = e.filhos[0] && !e.filhos[0].nome.trim();
   const filho: Filho = {
-    ...(e.filhos[0] ?? filhoVazio()),
+    ...(reaproveita ? e.filhos[0] : filhoVazio()),
     nome: e.nome,
     dataNasc: e.dataNasc,
     nif: e.nif,
     categoria: categoriaPorIdade(e.dataNasc, hoje),
   };
-  return { ...e, tipo: "responsavel", nome: "", dataNasc: "", nif: "", filhos: [filho, ...e.filhos.slice(1)] };
+  const resto = reaproveita ? e.filhos.slice(1) : e.filhos;
+  return { ...e, tipo: "responsavel", nome: "", dataNasc: "", nif: "", filhos: [filho, ...resto] };
 }
 
 // Pedido a concluirCadastro: só vai o que o tipo usa (faixa/data de quem treina, filhos de quem os tem).

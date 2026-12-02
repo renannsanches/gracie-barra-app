@@ -321,6 +321,8 @@ export function CadastroForm() {
       );
     default: {
       const i = Number(passo.slice(6)); // filho-N (passoExistente garante que existe)
+      // Ao remover, o filho sai antes de o popstate do history.back() mudar o passo: não renderizar nesse intervalo.
+      if (!estado.filhos[i]) return null;
       return (
         <Filho
           key={passo}

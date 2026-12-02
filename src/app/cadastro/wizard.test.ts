@@ -146,6 +146,12 @@ describe("paraInscricaoDeFilho", () => {
     expect(r.filhos).toHaveLength(2);
     expect(r.filhos[0]).toMatchObject({ nome: "Ana Lima", faixa: "cinza", categoria: "adulto" });
   });
+  it("não escreve por cima de um filho já preenchido", () => {
+    const rui = { ...filhoVazio(), nome: "Rui Teste", dataNasc: "03/03/2016" };
+    const e = { ...ESTADO_VAZIO, nome: "Ana Lima", dataNasc: "10/05/2012", filhos: [rui] };
+    const r = paraInscricaoDeFilho(e, hoje);
+    expect(r.filhos.map((f) => f.nome)).toEqual(["Ana Lima", "Rui Teste"]);
+  });
 });
 
 describe("paraConcluir", () => {
