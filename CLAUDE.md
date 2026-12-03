@@ -2,7 +2,7 @@
 
 > Este ficheiro serve dois públicos: **programadores** que vão trabalhar no código, e **estrategistas de produto/negócio** com literacia tecnológica que precisam entender o que está construído, o que falta, e para onde vai.
 >
-> **Estado verificado em 2026-10-29 contra `master` de produção `2849e91` (PR #70).** O histórico completo, PR a PR, está em [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Este ficheiro descreve o estado **actual**; o CHANGELOG descreve **como lá chegámos**. Quem fechar um PR deve actualizar os dois.
+> **Estado:** `master` de produção = `df9cbc3` (#82), confirmado em 2026-12-03; nessa data revistas as secções 2, 4, 6.5, 7 e 14. O resto foi verificado em 2026-10-29 contra `2849e91` (#70). Agentes (Codex e outros): ler primeiro [`AGENTS.md`](AGENTS.md); trabalho em curso em [`docs/superpowers/handoff/`](docs/superpowers/handoff/). O histórico completo, PR a PR, está em [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Este ficheiro descreve o estado **actual**; o CHANGELOG descreve **como lá chegámos**. Quem fechar um PR deve actualizar os dois.
 >
 > **Rumo comercial (2026-11-12):** o app vai ser vendido a outras academias. Roadmap em [`docs/roadmap-saas.md`](docs/roadmap-saas.md) (Fases 0–3; a Fase 0 já passou) e plano de execução com as skills por item em [`docs/superpowers/plans/2026-11-12-roadmap-saas-mestre.md`](docs/superpowers/plans/2026-11-12-roadmap-saas-mestre.md). Resumo nas secções 14–16.
 
@@ -84,7 +84,7 @@ npm run test:e2e:report   # ver relatório HTML do último run
 | `reset-senha.spec.ts` | Sem login, com tokens falsos: `/nova-senha?token_hash=…` mostra "Continuar" (e não o campo de senha), Continuar com token inválido mostra "link expirou", `/auth/callback` com `type=recovery` não verifica no GET, `/esqueci-senha?erro=link` |
 | `tema.spec.ts` | Interruptor em Minha conta liga/desliga `dark`, persiste no reload, /admin fica sempre claro, segue o esquema do sistema em /perfil mas não em /admin/alunos |
 
-A BD dos testes é o **staging** (T2). O `global-setup` recusa correr se `NEXT_PUBLIC_SUPABASE_URL` apontar para a produção (`exigirForaDeProducao` em `src/lib/ambiente.ts`), antes de qualquer escrita. Os utilizadores de teste ficam com `ocultar_ranking = true` porque o `gamificacao.spec.ts` testa esse estado. **Referência no staging: 19/21** — as 2 falhas são as antigas de `financeiro.spec.ts` (marcar/desmarcar pago). O servidor tem de ser o do checkout em teste (num worktree, `npm --prefix <worktree> run dev`).
+Com o T2 (2026-11-13) a BD dos testes passou a ser o staging, que no mesmo dia se tornou a BD do academia-app: **hoje Famalicão não tem BD de teste** (ver a atenção abaixo). O `global-setup` recusa correr se `NEXT_PUBLIC_SUPABASE_URL` apontar para a produção (`exigirForaDeProducao` em `src/lib/ambiente.ts`), antes de qualquer escrita. Os utilizadores de teste ficam com `ocultar_ranking = true` porque o `gamificacao.spec.ts` testa esse estado. **Referência no staging: 19/21** — as 2 falhas são as antigas de `financeiro.spec.ts` (marcar/desmarcar pago). O servidor tem de ser o do checkout em teste (num worktree, `npm --prefix <worktree> run dev`).
 
 > **Atenção (2026-12-02): não correr E2E nem `npm run dev` com o `.env.local` do T2.** O projecto `luakxrtecetdkccoctzm` passou a ser a BD do **academia-app** em 2026-11-13 (outro produto, com `academia_id` obrigatório): o código de Famalicão falha lá ("academia_id em falta") e os testes escrevem no outro produto. O `global-setup` só recusa a produção, não verifica que a BD é de Famalicão. Famalicão não tem BD de teste; as Previews da Vercel ainda apontam para o `luakxr…`.
 
@@ -125,8 +125,8 @@ A BD dos testes é o **staging** (T2). O `global-setup` recusa correr se `NEXT_P
 
 | Onde | Projecto | Notas |
 |------|----------|-------|
-| `.env.local` (dev e E2E) | staging `luakxrtecetdkccoctzm` | Sem `GMAIL_*` (o contrato não sai; `send-contract-email.ts` engole o erro). As chaves de produção **não** ficam na máquina |
-| Vercel › Preview | staging | Só as 3 do Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); sem `GMAIL_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET` |
+| `.env.local` (dev e E2E) | staging `luakxrtecetdkccoctzm` (**desde 2026-11-13 é a BD do academia-app: não usar aqui**) | Sem `GMAIL_*` (o contrato não sai; `send-contract-email.ts` engole o erro). As chaves de produção **não** ficam na máquina |
+| Vercel › Preview | staging (**ainda aponta para a BD do academia-app**: os previews de Famalicão não servem; corrigir com OK do dono) | Só as 3 do Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); sem `GMAIL_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET` |
 | Vercel › Production | produção `fjqiyilzxxyoyposqsfz` | Tudo o que está abaixo |
 
 ```bash
@@ -331,6 +331,8 @@ Fluxo manual no tablet (sem QR): pesquisa aluno por nome → selecciona aula dis
 
 ### 6.5 Cadastro — wizard, um assunto por ecrã, 3 tipos de perfil
 
+> Estado do trabalho (PR #83 por mergear, correcção da senha só local, próximos passos): [`docs/superpowers/handoff/2026-12-03-cadastro-wizard.md`](docs/superpowers/handoff/2026-12-03-cadastro-wizard.md).
+
 O cadastro aceita 3 tipos de inscrição (ecrã "Quem vai treinar?"):
 - **Eu** (`aluno`) — conta própria com login, perfil de aluno
 - **O meu filho / filha** (`responsavel`) — conta própria com login, sem faixa, gere dependentes
@@ -448,7 +450,7 @@ O email **não** é coluna de `profiles`: vem do Auth (`admin.getUserById`).
 `supabase/migrations/` tem **uma só** migration, `20261112180000_baseline_producao.sql`, gerada com `pg_dump --schema-only` da produção (mais o trigger em `auth.users`, os buckets `avatars`/`galeria`/`Contrato`/`feed`, as policies de `storage.objects` e os `REVOKE` que a produção tem). Aplicada a um projecto Supabase vazio, dá o mesmo schema que produção. As 61 migrations antigas estão em `supabase/migrations_arquivo/` (só histórico; não reproduziam a BD). O histórico de produção (`supabase_migrations.schema_migrations`) lista só a baseline; as 61 linhas antigas estão em `supabase_migrations.schema_migrations_backup_20261112` (**não apagar**) e no manifesto JSON em `migrations_arquivo/`.
 
 - **Provar que dois projectos têm o mesmo schema:** correr `supabase/verificar-schema.sql` em ambos (MCP `execute_sql`) e comparar as 11 linhas (md5 por tipo de objecto). Ignora `\r` nos corpos das funções e a ordem das ACL; exclui os buckets vazios `comprovativos` e `Gracie Barra Famalicao`, que só existem em produção.
-- **Staging:** projecto `gracie-barra-staging` (`luakxrtecetdkccoctzm`, eu-west-2, plano grátis) criado só com a baseline; 11/11 igual a produção (2026-11-12 e de novo a 2026-11-13, depois do seed). Usado por dev local, E2E e previews da Vercel (T2). Histórico de migrations = só a baseline.
+- **Staging (histórico):** desde 2026-11-13 este projecto é a BD do academia-app, com `academia_id` obrigatório; já não reproduz o schema de Famalicão. Projecto `gracie-barra-staging` (`luakxrtecetdkccoctzm`, eu-west-2, plano grátis) criado só com a baseline; 11/11 igual a produção (2026-11-12 e de novo a 2026-11-13, depois do seed). Usado por dev local, E2E e previews da Vercel (T2). Histórico de migrations = só a baseline.
 - **Seed do staging:** `supabase/seed-staging.sql` — 13 pessoas fictícias (`sem_login`, ids `5eed0000-…`), local e modalidade padrão com os ids da baseline, 3 turmas + aulas, mensalidades de 3 meses (Diogo bloqueado por atraso ≥10 dias), presenças das últimas 13 semanas, 1 aviso, 1 álbum. Idempotente e sem `delete`: re-correr com o MCP (`execute_sql` no `luakxrtecetdkccoctzm`) para acrescentar semanas/meses novos. Só corre se existir o segredo `ambiente = staging` no Vault do projecto (o Supabase não deixa o `postgres` gravar GUCs próprios); em produção aborta no primeiro bloco.
 - **Auth do staging:** Site URL `http://localhost:3000`; Redirect URLs `http://localhost:3000/**` e `https://gracie-barra-*-renannsanches.vercel.app/**`. Templates de email = os de série (o plano grátis só os edita com SMTP próprio): registo e reset feitos à mão no staging não usam o código OTP — criar utilizadores em Authentication › Users › Add user com "Auto Confirm". O SMTP de série só entrega a membros da organização.
 - **Migrations novas:** ficheiro novo em `supabase/migrations/`; depois de aplicar, correr `verificar-schema.sql` em produção e no staging. Migrations aplicadas pelo MCP ficam com a versão = hora da aplicação; o ficheiro do repo deve ser renomeado para essa versão.
@@ -706,6 +708,8 @@ Utilitários: `pt-header` (40px ou notch + 16px), `pt-safe`, `pb-safe`, `pb-shee
 
 Tudo o que falta vem do roadmap comercial ([`docs/roadmap-saas.md`](docs/roadmap-saas.md)); a coluna **Estado** desse ficheiro é a fonte de verdade. Ordem e skills: secção 15 e plano mestre.
 
+> **Desde 2026-11-13 o roadmap comercial (1.1 em diante) faz-se no repo `renannsanches/academia-app`**, um produto separado; este repo só recebe correcções e melhorias pedidas pelo dono. No academia-app já estão feitos o 1.1 (multi-academia) e o 1.3 (configuração por academia), e o 1.2a (Stripe) está planeado. Os "Por fazer" abaixo referem-se a esta app.
+
 | # | Funcionalidade | Esforço | Estado |
 |---|---------------|---------|--------|
 | T1 | Reconciliar migrations do repo com a BD de produção | M | ✅ Feito (2026-11-12): baseline + `verificar-schema.sql` + staging 11/11 igual |
@@ -726,10 +730,13 @@ Fase 15 (UI/UX Polishing) está feita (PRs #61–#63); opcional: Barlow Condense
 
 ### 🔀 PRs abertos em `renannsanches/gracie-barra-app` (não estão em produção)
 
-Verificado em 2026-10-29. Antes de os mergear, rebasear/reconciliar com `master` e ver se ainda fazem sentido; confirmar sempre com `gh pr list`.
+Verificado em 2026-12-03 (`gh pr list`): além da tabela, estão abertos os antigos #11, #12, #17, #18, #20–#23, provavelmente todos obsoletos. Antes de os mergear, rebasear/reconciliar com `master` e ver se ainda fazem sentido; confirmar sempre com `gh pr list`.
 
 | PR | Ramo | O que é | Nota |
 |----|------|---------|------|
+| #83 | `feat/cadastro-wizard` | Cadastro em wizard ("Quem vai treinar?" primeiro) | **Não mergear ainda**: o GitHub tem a versão com a falha da senha; a correção está só local. Ver `docs/superpowers/handoff/2026-12-03-cadastro-wizard.md` |
+| #76 | `feat/ranking-periodo` | Ranking: escolher qualquer mês do ano ou o ano todo | Aberto desde 2026-11-02; por rever |
+| #74 | `ccr-19d55bdd-hx374p` | Push: badge monocromático no ícone pequeno da notificação | Aberto desde 2026-11-01; por rever |
 | #65 | `feat/home-compacta` | Home compacta por perfil + `/perfil/conta` | **Rascunho** ("validar antes do merge"). Anterior ao Início novo do feed (#67) e a `/conta` — provável conflito; talvez superado |
 | #64 | `fix/aptos-graduar-noah-segundo` | Põe um aluno específico em 2.º na lista de aptos a graduar | Ajuste pontual de ordem. Em 2026-10-16 a produção chegou a correr este ramo antes do merge — comparar sempre o SHA do deploy |
 | #52 | `fix/grupos-criar-ativo` | Botão "Criar grupo" sempre activo | Pequeno; verificar se `/admin/grupos` ainda tem o problema |
