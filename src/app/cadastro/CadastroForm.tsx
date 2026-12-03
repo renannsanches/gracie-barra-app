@@ -7,7 +7,9 @@ import { concluirCadastro } from "./cadastro-actions";
 import { definirSenha, enviarCodigo, limparOnboarding, reenviarCodigo, verificarCodigo } from "./conta-auth";
 import {
   ESTADO_VAZIO,
+  categoriaDoFilho,
   errosPasso,
+  filhoPorPreencher,
   filhoVazio,
   passoAposRemoverFilho,
   passoExistente,
@@ -101,7 +103,7 @@ export function CadastroForm() {
       if (!vivo) return;
       // passoInicial pode devolver ESTADO_VAZIO por referência: copiar antes de usar.
       const e = inicio.estado;
-      const filhos = comFilho(e.filhos.map((f) => ({ ...f })), e.tipo);
+      const filhos = comFilho(e.filhos.map((f) => categoriaDoFilho(f)), e.tipo);
       const p = passoExistente(inicio.passo, e.tipo, filhos.length);
       setEstado({ ...e, filhos });
       setTemSessao(!!sessao);
@@ -365,12 +367,20 @@ export function CadastroForm() {
       const i = Number(passo.slice(6)); // filho-N (passoExistente garante que existe)
       // Ao remover, o filho sai antes de o popstate do history.back() mudar o passo: não renderizar nesse intervalo.
       if (!estado.filhos[i]) return null;
+      const primeiroFilhoIncompleto = filhoPorPreencher(estado);
       return (
         <Filho
           key={passo}
           {...comum}
           indice={i}
+          primeiroFilhoIncompleto={primeiroFilhoIncompleto}
           onAdicionar={() => {
+            if (primeiroFilhoIncompleto !== null) {
+              if (primeiroFilhoIncompleto !== i) irPara(`filho-${primeiroFilhoIncompleto}`);
+              return;
+            }
+            // O App Router pode ter substituído o estado desta entrada ao actualizar a página.
+            if (window.history.state?.passo !== passo) irPara(passo, true);
             mudar({ filhos: [...estado.filhos, filhoVazio()] });
             irPara(`filho-${estado.filhos.length}`);
           }}
