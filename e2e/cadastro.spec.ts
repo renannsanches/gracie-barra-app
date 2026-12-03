@@ -149,7 +149,12 @@ test.describe("Cadastro — fluxo de registo", () => {
     await expect(page.getByRole("heading", { name: "Escolhe a tua senha" })).toBeVisible({ timeout: 10_000 });
     await page.getByRole("button", { name: "Sair e recomeçar" }).click();
     await expect(page.getByRole("button", { name: "Criar conta" })).toBeVisible({ timeout: 10_000 }); // Boas-vindas, sem sessão
-    expect(await page.evaluate(() => localStorage.getItem("cadastro-rascunho"))).toBeNull();
+    // O rascunho antigo saiu (o ecrã novo grava logo um vazio) e a marca também
+    const guardado = await page.evaluate(() => [localStorage.getItem("cadastro-rascunho"), localStorage.getItem("cadastro-senha-definida")]);
+    expect(guardado[0] ? JSON.parse(guardado[0]).estado.email : "").toBe("");
+    expect(guardado[1]).toBeNull();
+    await page.goto("/perfil");
+    await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
   });
 
   test("recarregar no meio retoma o mesmo ecrã", async ({ page }) => {
