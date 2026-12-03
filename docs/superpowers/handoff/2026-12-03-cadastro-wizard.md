@@ -108,6 +108,7 @@ Supabase de teste do academia-app (`luakxrtecetdkccoctzm`): o dono configurou em
 | 3 | academia-app: o dono faz um registo real em `http://localhost:3000/cadastro?academia=demo`; percurso dos 3 tipos em 375×812 (ver o plano de Famalicão, "Verificação") | Dono + Claude |
 | 4 | academia-app: juntar `7d9f9be` com `7546ad2` (não compila sozinho) ou fazer squash no merge; push e PR para `master` | Agente, **só com OK do dono** |
 | 5 | Famalicão, depois do merge e do deploy: um registo real em produção para confirmar o Concluir; apagar essa conta só com backup verificado e confirmação do dono | Dono + agente |
+| 5b | Ajustes pedidos pelo dono depois do teste local: campos obrigatórios (telemóvel, NIF, NIF do filho), categoria do filho só pela idade, ordem dos botões, não criar filho com outro por preencher. Plano: `docs/superpowers/plans/2026-12-03-cadastro-filhos-obrigatorios.md` | Codex executa, Claude revê |
 | 6 | Famalicão: tirar dev, E2E e Previews da Vercel da BD do academia-app e dar a Famalicão uma BD de teste própria (opções e custos; nada na Vercel ou no Supabase sem OK) | Claude planeia |
 
 ## 8. Pendentes conhecidos
