@@ -51,12 +51,15 @@ export function Dados({
             />
           </Field>
 
-          <Field label="Telemóvel" htmlFor="telefone">
+          <Field label="Telemóvel" htmlFor="telefone" erro={t.erro("telefone")}>
             {/* text-base: abaixo de 16px o iOS faz zoom ao focar */}
             <PhoneInput
               id="telefone"
               value={estado.telefone || undefined}
               onChange={(v) => onMudar({ telefone: v ?? "" })}
+              onBlur={() => t.tocar("telefone")}
+              aria-invalid={!!t.erro("telefone")}
+              aria-describedby="telefone-erro"
               className="[&_input]:text-base"
             />
           </Field>
@@ -96,13 +99,16 @@ export function Dados({
             </div>
           )}
 
-          <Field label="NIF" htmlFor="nif">
+          <Field label="NIF" htmlFor="nif" erro={t.erro("nif")}>
             <TextInput
               id="nif"
               inputMode="numeric"
               placeholder="123 456 789"
               value={estado.nif}
               onChange={(v) => onMudar({ nif: v })}
+              onBlur={() => t.tocar("nif")}
+              aria-invalid={!!t.erro("nif")}
+              aria-describedby="nif-erro"
             />
           </Field>
 
