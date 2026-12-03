@@ -43,9 +43,14 @@ describe("progresso", () => {
 
 describe("navegacao", () => {
   it("passoPermitido", () => {
-    expect(passoPermitido("codigo", true)).toBe("quem");
-    expect(passoPermitido("codigo", false)).toBe("codigo");
-    expect(passoPermitido("dados", true)).toBe("dados");
+    expect(passoPermitido("codigo", true, false)).toBe("quem");
+    expect(passoPermitido("codigo", false, false)).toBe("codigo");
+    expect(passoPermitido("dados", true, false)).toBe("dados");
+    // Código gasto mas a senha desta pessoa ainda não está na conta: só o ecrã do código
+    for (const id of ["dados", "quem", "rever", "filho-0", "conta"] as const)
+      expect(passoPermitido(id, true, true)).toBe("codigo");
+    // Sem sessão, à espera do código, o voltar continua a poder ir à conta
+    expect(passoPermitido("conta", false, true)).toBe("conta");
   });
   it("passoExistente", () => {
     expect(passoExistente("filho-1", "responsavel", 2)).toBe("filho-1");
@@ -119,8 +124,15 @@ describe("errosPasso", () => {
   });
   it("contrato", () => expect(errosPasso("contrato", { ...base, termoAceito: false })).toHaveProperty("termo"));
   it("quem", () => expect(errosPasso("quem", { ...ESTADO_VAZIO, tipo: null })).toHaveProperty("tipo"));
+  it("codigo: a senha (escolhida outra vez depois de recarregar) segue as regras da conta", () => {
+    expect(errosPasso("codigo", base, {})).toHaveProperty("senha");
+    expect(errosPasso("codigo", base, { senha: "Abcdefg1", confirmar: "x" })).toMatchObject({
+      confirmar: "As senhas não coincidem.",
+    });
+    expect(errosPasso("codigo", base, { senha: "Abcdefg1", confirmar: "Abcdefg1" })).toEqual({});
+  });
   it("passos sem validacao", () => {
-    for (const id of ["faixa", "rever", "boas_vindas", "codigo"] as const) expect(errosPasso(id, base)).toEqual({});
+    for (const id of ["faixa", "rever", "boas_vindas"] as const) expect(errosPasso(id, base)).toEqual({});
   });
 });
 

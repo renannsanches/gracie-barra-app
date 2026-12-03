@@ -88,4 +88,12 @@ describe("passoInicial", () => {
     expect(o.estado).toEqual({ ...ESTADO_VAZIO, email: "a@b.pt", tipo: "aluno" });
     expect(passoInicial({ sessao: { email: "a@b.pt", tipo: null }, rascunho: null }).passo).toBe("quem");
   });
+  it("com sessão e a senha por definir (código gasto, recarregou ou falhou): fica no código", () => {
+    const e = est({ email: "a@b.pt", tipo: "aluno", nome: "Ana" });
+    for (const passo of ["codigo", "dados", "rever"] as const) {
+      const r = passoInicial({ sessao: { email: "A@b.pt", tipo: "aluno" }, rascunho: rasc({ passo, aguardaCodigo: true, estado: e }) });
+      expect(r.passo).toBe("codigo");
+      expect(r.estado).toMatchObject({ email: "A@b.pt", nome: "Ana" });
+    }
+  });
 });

@@ -114,8 +114,11 @@ export function progresso(passos: PassoId[], atual: PassoId): { numero: number; 
   return { numero, total, pct: Math.round((numero / total) * 100) };
 }
 
-// Com sessão a conta já existe: não se volta a pedir email/código.
-export function passoPermitido(id: PassoId, temSessao: boolean): PassoId {
+// Com sessão a conta já existe: não se volta a pedir email/código. Mas enquanto a senha que
+// esta pessoa escreveu não estiver na conta (aguardaCodigo: código gasto, senha por definir),
+// só o ecrã do código: a conta pode ter sido criada por outra pessoa com outra senha.
+export function passoPermitido(id: PassoId, temSessao: boolean, aguardaCodigo: boolean): PassoId {
+  if (temSessao && aguardaCodigo) return "codigo";
   return temSessao && (id === "boas_vindas" || id === "conta" || id === "codigo") ? "quem" : id;
 }
 
@@ -139,6 +142,11 @@ export const ERRO_MENOR = "Menores de 17 anos inscrevem-se através de um pai ou
 const nomeValido = (n: string) => n.trim().split(/\s+/).filter(Boolean).length >= 2;
 const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e.trim());
 
+function errosSenha(senha = "", confirmar = ""): Record<string, string> {
+  if (!senhaValida(senha)) return { senha: REGRA_SENHA_TEXTO };
+  return senha === confirmar ? {} : { confirmar: "As senhas não coincidem." };
+}
+
 export function errosPasso(
   id: PassoId,
   e: EstadoWizard,
@@ -149,8 +157,10 @@ export function errosPasso(
     if (!e.tipo) erros.tipo = "Escolhe uma opção para continuar.";
   } else if (id === "conta") {
     if (!emailValido(e.email)) erros.email = "Indica um email válido.";
-    if (!senhaValida(extra.senha ?? "")) erros.senha = REGRA_SENHA_TEXTO;
-    else if (extra.senha !== extra.confirmar) erros.confirmar = "As senhas não coincidem.";
+    Object.assign(erros, errosSenha(extra.senha, extra.confirmar));
+  } else if (id === "codigo") {
+    // A senha vai para a conta depois do código (updateUser): as mesmas regras da conta.
+    Object.assign(erros, errosSenha(extra.senha, extra.confirmar));
   } else if (id === "dados") {
     if (!nomeValido(e.nome)) erros.nome = "Insere nome e apelido.";
     if (treinaProprio(e.tipo)) {

@@ -49,9 +49,9 @@ Regras de UX:
 - O rascunho fica em `localStorage["cadastro-rascunho"]` (passo, se está à espera do código, estado do formulário). **Nunca guarda a senha.** Apaga-se ao concluir.
 - O `signUp` grava `tipo_cadastro` em `user_metadata` junto de `onboarding: true`.
 - No arranque:
-  - com sessão `onboarding`, vai ao rascunho se o email bater (`conta`/`codigo` passam a `dados`); senão vai a `dados`, com o tipo vindo do metadata, ou a `quem` se não houver tipo;
+  - com sessão `onboarding`, vai ao rascunho se o email bater (`conta`/`codigo` passam a `dados`, excepto se o rascunho ainda está à espera do código/senha: aí fica em `codigo`, só com os campos da senha); senão vai a `dados`, com o tipo vindo do metadata, ou a `quem` se não houver tipo;
   - sem sessão, com um rascunho à espera do código, vai a `codigo`; com um rascunho antes da conta, vai a esse passo; em qualquer outro caso, `boas_vindas`.
-- Email por confirmar: em vez de "já cadastrado", reenvia o código e diz que a senha é a da primeira tentativa. Email confirmado: "Este email já tem conta. Inicia sessão para continuar.", com link para `/login` (o middleware leva quem ainda está em `onboarding` de volta ao `/cadastro`).
+- Email por confirmar: em vez de "já cadastrado", reenvia o código ("Já tinhas começado com este email: enviámos um código novo."). Email confirmado: "Este email já tem conta. Inicia sessão para continuar.", com link para `/login` (o middleware leva quem ainda está em `onboarding` de volta ao `/cadastro`).
 
 ## Decisões do construtor (calls)
 
@@ -63,3 +63,9 @@ Regras de UX:
 ## O que fica igual
 
 `concluirCadastro` (assinatura e efeitos), o middleware, a regra de senha (`src/lib/senha.ts`) e o email do contrato.
+
+## Senha depois do código (revisão de segurança)
+
+- Uma conta por confirmar pode ter sido criada por outra pessoa, com a senha dela (`signUp` com o email da vítima). O código só prova o email; por isso, **depois do `verifyOtp` a senha que esta pessoa escreveu vai para a conta** (`updateUser({ password })`, `same_password` conta como sucesso) e as outras sessões são fechadas (`signOut({ scope: "others" })`). Só então se passa aos dados. Vale para todos os caminhos (`signUp` novo ou reenvio).
+- A senha só vive em memória. Recarregar no `codigo` antes de verificar pede a senha outra vez (criar + confirmar, regras de `senha.ts`) antes de verificar.
+- Se a senha falhar depois de o código ser aceite (código já gasto), fica-se no `codigo`, só com os campos da senha e "Guardar senha", sem pedir código novo. O rascunho mantém `aguardaCodigo: true` até a senha estar na conta, por isso recarregar nesse estado volta ao mesmo ecrã (`passoInicial`), e `passoPermitido` não deixa sair dele (nem pelo voltar do browser).

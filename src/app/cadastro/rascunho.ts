@@ -4,6 +4,7 @@ import { ESTADO_VAZIO, type EstadoWizard, type PassoId, type TipoUsuario } from 
 
 export const CHAVE_RASCUNHO = "cadastro-rascunho";
 
+// aguardaCodigo: à espera do código OU, já com sessão, de pôr na conta a senha desta pessoa.
 export type Rascunho = { versao: 1; passo: PassoId; aguardaCodigo: boolean; estado: EstadoWizard };
 
 const CHAVES = Object.keys(ESTADO_VAZIO) as (keyof EstadoWizard)[];
@@ -76,6 +77,8 @@ export function passoInicial(p: {
   const { sessao, rascunho: r } = p;
   if (sessao) {
     if (r && norm(r.estado.email) === norm(sessao.email)) {
+      // Código gasto, mas a senha desta pessoa ainda não foi para a conta: nunca os dados antes disso.
+      if (r.aguardaCodigo) return { passo: "codigo", estado: { ...r.estado, email: sessao.email } };
       const volta = r.passo === "boas_vindas" || r.passo === "conta" || r.passo === "codigo";
       return { passo: volta ? "dados" : r.passo, estado: { ...r.estado, email: sessao.email } };
     }

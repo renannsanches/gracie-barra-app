@@ -147,7 +147,7 @@
   - Arranque: `passoInicial` com `getUser()` (`user_metadata.onboarding`/`tipo_cadastro`) e `lerRascunho(localStorage)`.
   - `useEffect` → `guardarRascunho` a cada mudança.
   - `irPara(id)` → `history.pushState({ passo: id }, "")`; `popstate` → `setPasso(passoPermitido(e.state?.passo ?? "boas_vindas", temSessao))`. O voltar da UI → `history.back()`, ou, sem entrada anterior nossa, `irPara(anterior)` com `replaceState`.
-  - `handleEnviarCodigo`: `estadoEmail` → `"confirmado"`: erro "Este email já tem conta. Inicia sessão para continuar." com link `/login`; `"por_confirmar"`: `auth.resend({type:"signup"})` → `codigo` com aviso "Já tinhas começado com este email: enviámos um código novo. A senha é a que escolheste da primeira vez."; `"livre"`: `signUp` com `data: { onboarding: true, tipo_cadastro: estado.tipo }`.
+  - `handleEnviarCodigo`: `estadoEmail` → `"confirmado"`: erro "Este email já tem conta. Inicia sessão para continuar." com link `/login`; `"por_confirmar"`: `auth.resend({type:"signup"})` → `codigo` com aviso "Já tinhas começado com este email: enviámos um código novo." (a senha deixou de ser "a da primeira vez": ver spec, "Senha depois do código"); `"livre"`: `signUp` com `data: { onboarding: true, tipo_cadastro: estado.tipo }`.
   - Rascunho com `aguardaCodigo: true` ao entrar em `codigo`; `false` depois do `verifyOtp` OK.
 - [ ] **Step 3: Verificar.** Run: `npm run build` · Expected: sem erros de tipos. Depois, no browser em `npm run dev` (375×812): Boas-vindas → Quem → Conta → Código e recarregar no Código → volta ao Código com o email.
 - [ ] **Step 4: Commit** `feat(cadastro): wizard — quem treina, conta e código com retoma`

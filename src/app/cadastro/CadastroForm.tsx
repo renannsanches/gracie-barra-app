@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { concluirCadastro } from "./cadastro-actions";
-import { enviarCodigo, limparOnboarding, reenviarCodigo, verificarCodigo } from "./conta-auth";
+import { definirSenha, enviarCodigo, limparOnboarding, reenviarCodigo, verificarCodigo } from "./conta-auth";
 import {
   ESTADO_VAZIO,
   errosPasso,
@@ -41,13 +41,9 @@ import { Pronto } from "./passos/Pronto";
 const TIPOS: TipoUsuario[] = ["aluno", "responsavel", "aluno_responsavel"];
 
 // localStorage pode lançar (modo privado, dados bloqueados): o rascunho é só conveniência.
-function storage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
+const storage = (): Storage | null => {
+  try { return window.localStorage; } catch { return null; }
+};
 
 // Quem inscreve filhos tem sempre pelo menos um filho para preencher.
 const comFilho = (filhos: FilhoT[], tipo: TipoUsuario | null) =>
@@ -95,7 +91,8 @@ export function CadastroForm() {
       const p = passoExistente(inicio.passo, e.tipo, filhos.length);
       setEstado({ ...e, filhos });
       setTemSessao(!!sessao);
-      setAguardaCodigo(!sessao && p === "codigo");
+      // Com sessão, "codigo" = código gasto mas senha por definir (passoInicial): continua a aguardar.
+      setAguardaCodigo(p === "codigo");
       setPasso(p);
       window.history.replaceState({ passo: p, idx: 0 }, "");
     })();
@@ -118,7 +115,7 @@ export function CadastroForm() {
   useEffect(() => {
     function onPop(e: PopStateEvent) {
       const p = passoExistente(
-        passoPermitido((e.state?.passo as PassoId | undefined) ?? "boas_vindas", temSessao),
+        passoPermitido((e.state?.passo as PassoId | undefined) ?? "boas_vindas", temSessao, aguardaCodigo),
         tipo,
         nFilhos,
       );
@@ -130,7 +127,7 @@ export function CadastroForm() {
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [temSessao, tipo, nFilhos]);
+  }, [temSessao, aguardaCodigo, tipo, nFilhos]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -151,10 +148,10 @@ export function CadastroForm() {
   }
 
   function anterior(p: PassoId): PassoId | null {
-    if (p === "boas_vindas") return null;
+    if (p === "boas_vindas" || (temSessao && aguardaCodigo)) return null; // senha por definir: sem voltar
     if (p === "quem") return temSessao ? null : "boas_vindas";
     const i = passos.indexOf(p);
-    return i <= 0 ? "quem" : passoPermitido(passos[i - 1], temSessao);
+    return i <= 0 ? "quem" : passoPermitido(passos[i - 1], temSessao, aguardaCodigo);
   }
 
   // Seta da UI: history.back() quando há uma entrada nossa antes; senão substitui pela anterior.
@@ -201,12 +198,22 @@ export function CadastroForm() {
     setCountdown(60);
   }
 
+  // O código só confirma o email; a conta pode ter sido criada por outra pessoa, com outra senha.
+  // Só se avança com a senha desta pessoa na conta (aguardaCodigo fica true até lá, também no rascunho).
   async function handleVerificar(code: string) {
+    if (Object.keys(errosPasso("codigo", estado, { senha, confirmar })).length > 0) return;
     const e = await comLoading(() => verificarCodigo(estado.email.trim().toLowerCase(), code));
     if (e) return setErro(e);
+    setTemSessao(true); // código gasto: se a senha falhar, tenta-se outra vez sem código novo
+    await handleDefinirSenha();
+  }
+
+  async function handleDefinirSenha() {
+    if (Object.keys(errosPasso("codigo", estado, { senha, confirmar })).length > 0) return;
+    const e = await comLoading(() => definirSenha(senha));
+    if (e) return setErro(e);
     setAguardaCodigo(false);
-    setTemSessao(true);
-    irPara("dados");
+    irPara(estado.tipo ? "dados" : "quem");
   }
 
   async function handleReenviar() {
@@ -247,24 +254,16 @@ export function CadastroForm() {
     editar: aEditar,
   };
 
-  switch (passo) {
+  // Com a senha por definir só o código existe, venha o passo de onde vier.
+  switch (temSessao && aguardaCodigo ? "codigo" : passo) {
     case "boas_vindas":
       return <Welcome key={passo} onAvancar={() => irPara("quem")} onLogin={() => router.push("/login")} />;
     case "quem":
       return <QuemTreina key={passo} {...comum} />;
     case "conta":
       return (
-        <Conta
-          key={passo}
-          {...comum}
-          onAvancar={handleEnviarCodigo}
-          senha={senha}
-          confirmar={confirmar}
-          onSenha={setSenha}
-          onConfirmar={setConfirmar}
-          loading={loading}
-          erro={erro}
-        />
+        <Conta key={passo} {...comum} onAvancar={handleEnviarCodigo} loading={loading} erro={erro}
+          senha={senha} confirmar={confirmar} onSenha={setSenha} onConfirmar={setConfirmar} />
       );
     case "codigo":
       return (
@@ -273,16 +272,14 @@ export function CadastroForm() {
           estado={estado}
           onVoltar={comum.onVoltar}
           progresso={comum.progresso}
-          onVerificar={handleVerificar}
-          onReenviar={handleReenviar}
+          erros={errosPasso("codigo", estado, { senha, confirmar })}
+          onVerificar={handleVerificar} onDefinirSenha={handleDefinirSenha} onReenviar={handleReenviar}
           onEnganei={() => {
             setAguardaCodigo(false);
             irPara("conta", true); // substitui: o voltar não regressa ao código do email errado
           }}
-          countdown={countdown}
-          loading={loading}
-          erro={erro}
-          aviso={aviso}
+          codigoGasto={temSessao} senha={senha} confirmar={confirmar} onSenha={setSenha} onConfirmar={setConfirmar}
+          countdown={countdown} loading={loading} erro={erro} aviso={aviso}
         />
       );
     case "dados":

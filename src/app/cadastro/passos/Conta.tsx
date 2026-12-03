@@ -18,7 +18,62 @@ function BotaoVer({ visivel, onClick }: { visivel: boolean; onClick: () => void 
   );
 }
 
+// Criar + confirmar senha (Conta, e Código quando a senha tem de ser escolhida outra vez).
 // A senha fica só em memória no orquestrador (nunca vai para o rascunho).
+export function CamposSenha({
+  senha,
+  confirmar,
+  onSenha,
+  onConfirmar,
+  t,
+  disabled,
+}: {
+  senha: string;
+  confirmar: string;
+  onSenha: (v: string) => void;
+  onConfirmar: (v: string) => void;
+  t: ReturnType<typeof useTocados>;
+  disabled: boolean;
+}) {
+  const [verSenha, setVerSenha] = useState(false);
+  const [verConfirmar, setVerConfirmar] = useState(false);
+  return (
+    <>
+      <Field label="Criar senha" htmlFor="senha" erro={t.erro("senha")} ajuda={REGRA_SENHA_TEXTO}>
+        <TextInput
+          id="senha"
+          type={verSenha ? "text" : "password"}
+          placeholder="Mín. 8 caracteres"
+          value={senha}
+          onChange={onSenha}
+          onBlur={() => senha && t.tocar("senha")}
+          autoComplete="new-password"
+          disabled={disabled}
+          aria-invalid={!!t.erro("senha")}
+          aria-describedby="senha-erro senha-ajuda"
+          suffix={<BotaoVer visivel={verSenha} onClick={() => setVerSenha((v) => !v)} />}
+        />
+      </Field>
+
+      <Field label="Confirmar senha" htmlFor="confirmar" erro={t.erro("confirmar")}>
+        <TextInput
+          id="confirmar"
+          type={verConfirmar ? "text" : "password"}
+          placeholder="Repete a senha"
+          value={confirmar}
+          onChange={onConfirmar}
+          onBlur={() => confirmar && t.tocar("confirmar")}
+          autoComplete="new-password"
+          disabled={disabled}
+          aria-invalid={!!t.erro("confirmar")}
+          aria-describedby="confirmar-erro"
+          suffix={<BotaoVer visivel={verConfirmar} onClick={() => setVerConfirmar((v) => !v)} />}
+        />
+      </Field>
+    </>
+  );
+}
+
 export function Conta({
   estado,
   onMudar,
@@ -40,8 +95,6 @@ export function Conta({
   loading: boolean;
   erro: React.ReactNode;
 }) {
-  const [verSenha, setVerSenha] = useState(false);
-  const [verConfirmar, setVerConfirmar] = useState(false);
   const t = useTocados(erros);
   const valido = Object.keys(erros).length === 0;
 
@@ -86,37 +139,7 @@ export function Conta({
             />
           </Field>
 
-          <Field label="Criar senha" htmlFor="senha" erro={t.erro("senha")} ajuda={REGRA_SENHA_TEXTO}>
-            <TextInput
-              id="senha"
-              type={verSenha ? "text" : "password"}
-              placeholder="Mín. 8 caracteres"
-              value={senha}
-              onChange={onSenha}
-              onBlur={() => senha && t.tocar("senha")}
-              autoComplete="new-password"
-              disabled={loading}
-              aria-invalid={!!t.erro("senha")}
-              aria-describedby="senha-erro senha-ajuda"
-              suffix={<BotaoVer visivel={verSenha} onClick={() => setVerSenha((v) => !v)} />}
-            />
-          </Field>
-
-          <Field label="Confirmar senha" htmlFor="confirmar" erro={t.erro("confirmar")}>
-            <TextInput
-              id="confirmar"
-              type={verConfirmar ? "text" : "password"}
-              placeholder="Repete a senha"
-              value={confirmar}
-              onChange={onConfirmar}
-              onBlur={() => confirmar && t.tocar("confirmar")}
-              autoComplete="new-password"
-              disabled={loading}
-              aria-invalid={!!t.erro("confirmar")}
-              aria-describedby="confirmar-erro"
-              suffix={<BotaoVer visivel={verConfirmar} onClick={() => setVerConfirmar((v) => !v)} />}
-            />
-          </Field>
+          <CamposSenha senha={senha} confirmar={confirmar} onSenha={onSenha} onConfirmar={onConfirmar} t={t} disabled={loading} />
 
           {erro && <ErrorBanner msg={erro} />}
 

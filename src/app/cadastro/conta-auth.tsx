@@ -19,11 +19,10 @@ const ERRO_JA_TEM_CONTA = (
 
 const SEM_LIGACAO = "Sem ligação. Tenta outra vez.";
 
-const AVISO_JA_COMECADO =
-  "Já tinhas começado com este email: enviámos um código novo. A senha é a que escolheste da primeira vez.";
+// A senha que escreveste agora é a que fica: vai para a conta depois do código (definirSenha).
+const AVISO_JA_COMECADO = "Já tinhas começado com este email: enviámos um código novo.";
 
-const AVISO_JA_COMECADO_LIMITE =
-  "Já tinhas começado com este email: usa o último código que te enviámos. A senha é a que escolheste da primeira vez.";
+const AVISO_JA_COMECADO_LIMITE = "Já tinhas começado com este email: usa o último código que te enviámos.";
 
 // Sucesso = { aviso } (texto a mostrar no ecrã do código, pode ser vazio).
 export async function enviarCodigo(
@@ -83,6 +82,26 @@ export async function verificarCodigo(email: string, token: string): Promise<str
   return limiteAtingido(error.code)
     ? "Demasiadas tentativas. Espera um minuto antes de tentar novamente."
     : "Código incorreto ou expirado. Verifica o código no email ou pede um novo.";
+}
+
+// Depois do código: põe na conta a senha que ESTA pessoa escreveu. Uma conta por confirmar pode ter
+// sido criada por outra pessoa (com a senha dela); sem isto, quem a criou entrava depois de confirmada.
+// Fecha também as outras sessões (quem tivesse entrado com a senha antiga entretanto).
+export async function definirSenha(senha: string): Promise<string | null> {
+  try {
+    const { auth } = createClient();
+    const { error } = await auth.updateUser({ password: senha });
+    // same_password = a conta já tem esta senha: está definida.
+    if (error && error.code !== "same_password") {
+      return error.code === "weak_password"
+        ? "Senha fraca. Usa 8+ caracteres, com maiúscula, minúscula e número."
+        : "Não foi possível guardar a senha. Tenta outra vez.";
+    }
+    const { error: sair } = await auth.signOut({ scope: "others" });
+    return sair ? "Não foi possível guardar a senha. Tenta outra vez." : null;
+  } catch {
+    return SEM_LIGACAO;
+  }
 }
 
 export async function reenviarCodigo(email: string): Promise<string | null> {
