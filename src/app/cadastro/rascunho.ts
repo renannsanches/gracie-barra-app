@@ -4,7 +4,7 @@ import { ESTADO_VAZIO, type EstadoWizard, type PassoId, type TipoUsuario } from 
 
 export const CHAVE_RASCUNHO = "cadastro-rascunho";
 
-// aguardaCodigo: à espera do código OU, já com sessão, de pôr na conta a senha desta pessoa.
+// aguardaCodigo: à espera do código (sem sessão). Com sessão quem decide é a marca da senha, abaixo.
 export type Rascunho = { versao: 1; passo: PassoId; aguardaCodigo: boolean; estado: EstadoWizard };
 
 const CHAVES = Object.keys(ESTADO_VAZIO) as (keyof EstadoWizard)[];
@@ -62,23 +62,50 @@ export function guardarRascunho(s: Pick<Storage, "setItem">, r: Rascunho): void 
   }
 }
 
+// Ao concluir ou ao sair e recomeçar: sai o rascunho e a marca da senha (abaixo).
 export function apagarRascunho(s: Pick<Storage, "removeItem">): void {
   try {
     s.removeItem(CHAVE_RASCUNHO);
+    s.removeItem(CHAVE_SENHA_DEFINIDA);
   } catch {}
 }
 
 const norm = (e: string) => e.trim().toLowerCase();
 
+// Marca de que ESTE dispositivo pôs a senha na conta deste email (definirSenha correu bem).
+// Chave à parte do rascunho: só handleDefinirSenha a escreve, por isso um rascunho velho (outro
+// separador, outra versão) nunca a cria. Sem ela, uma sessão em onboarding vai sempre à senha.
+export const CHAVE_SENHA_DEFINIDA = "cadastro-senha-definida";
+
+export function marcarSenhaDefinida(s: Pick<Storage, "setItem">, email: string): void {
+  try {
+    s.setItem(CHAVE_SENHA_DEFINIDA, norm(email));
+  } catch {} // sem armazenamento: um recarregar volta a pedir a senha (seguro)
+}
+
+export function senhaDefinidaNeste(s: Pick<Storage, "getItem"> | null, email: string): boolean {
+  try {
+    return !!s && !!email.trim() && s.getItem(CHAVE_SENHA_DEFINIDA) === norm(email);
+  } catch {
+    return false;
+  }
+}
+
 export function passoInicial(p: {
-  sessao: { email: string; tipo: TipoUsuario | null } | null;
+  // senhaDefinida = senhaDefinidaNeste(...) para o email da sessão (nunca o user_metadata: é do cliente)
+  sessao: { email: string; tipo: TipoUsuario | null; senhaDefinida: boolean } | null;
   rascunho: Rascunho | null;
 }): { passo: PassoId; estado: EstadoWizard } {
   const { sessao, rascunho: r } = p;
   if (sessao) {
-    if (r && norm(r.estado.email) === norm(sessao.email)) {
-      // Código gasto, mas a senha desta pessoa ainda não foi para a conta: nunca os dados antes disso.
-      if (r.aguardaCodigo) return { passo: "codigo", estado: { ...r.estado, email: sessao.email } };
+    const meu = r && norm(r.estado.email) === norm(sessao.email);
+    // Sessão sem a marca deste dispositivo (link do email, outro dispositivo, armazenamento bloqueado,
+    // senha que falhou): a conta pode ter a senha de quem a criou. Primeiro a senha, nunca os dados.
+    if (!sessao.senhaDefinida) {
+      const estado = meu ? r.estado : { ...ESTADO_VAZIO, tipo: sessao.tipo };
+      return { passo: "codigo", estado: { ...estado, email: sessao.email } };
+    }
+    if (meu) {
       const volta = r.passo === "boas_vindas" || r.passo === "conta" || r.passo === "codigo";
       return { passo: volta ? "dados" : r.passo, estado: { ...r.estado, email: sessao.email } };
     }

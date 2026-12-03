@@ -23,7 +23,14 @@ import {
   type PassoId,
   type TipoUsuario,
 } from "./wizard";
-import { apagarRascunho, guardarRascunho, lerRascunho, passoInicial } from "./rascunho";
+import {
+  apagarRascunho,
+  guardarRascunho,
+  lerRascunho,
+  marcarSenhaDefinida,
+  passoInicial,
+  senhaDefinidaNeste,
+} from "./rascunho";
 import { Shell } from "./ui";
 import { Welcome } from "./passos/Welcome";
 import { QuemTreina } from "./passos/QuemTreina";
@@ -41,9 +48,13 @@ import { Pronto } from "./passos/Pronto";
 const TIPOS: TipoUsuario[] = ["aluno", "responsavel", "aluno_responsavel"];
 
 // localStorage pode lançar (modo privado, dados bloqueados): o rascunho é só conveniência.
-const storage = (): Storage | null => {
-  try { return window.localStorage; } catch { return null; }
-};
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 // Quem inscreve filhos tem sempre pelo menos um filho para preencher.
 const comFilho = (filhos: FilhoT[], tipo: TipoUsuario | null) =>
@@ -78,11 +89,14 @@ export function CadastroForm() {
         .auth.getUser()
         .then((r) => r.data.user, () => null);
       const meta = user?.user_metadata;
+      const s = storage();
+      const email = user?.email ?? "";
+      const tipoMeta = TIPOS.includes(meta?.tipo_cadastro) ? (meta?.tipo_cadastro as TipoUsuario) : null;
+      // A prova de que a senha desta pessoa está na conta é a marca deste dispositivo, não o user_metadata.
       const sessao =
         user && meta?.onboarding === true
-          ? { email: user.email ?? "", tipo: TIPOS.includes(meta.tipo_cadastro) ? (meta.tipo_cadastro as TipoUsuario) : null }
+          ? { email, tipo: tipoMeta, senhaDefinida: senhaDefinidaNeste(s, email) }
           : null;
-      const s = storage();
       const inicio = passoInicial({ sessao, rascunho: s ? lerRascunho(s) : null });
       if (!vivo) return;
       // passoInicial pode devolver ESTADO_VAZIO por referência: copiar antes de usar.
@@ -91,7 +105,7 @@ export function CadastroForm() {
       const p = passoExistente(inicio.passo, e.tipo, filhos.length);
       setEstado({ ...e, filhos });
       setTemSessao(!!sessao);
-      // Com sessão, "codigo" = código gasto mas senha por definir (passoInicial): continua a aguardar.
+      // Com sessão, "codigo" = senha por definir neste dispositivo (passoInicial): continua a aguardar.
       setAguardaCodigo(p === "codigo");
       setPasso(p);
       window.history.replaceState({ passo: p, idx: 0 }, "");
@@ -212,8 +226,19 @@ export function CadastroForm() {
     if (Object.keys(errosPasso("codigo", estado, { senha, confirmar })).length > 0) return;
     const e = await comLoading(() => definirSenha(senha));
     if (e) return setErro(e);
+    const s = storage();
+    if (s) marcarSenhaDefinida(s, estado.email); // a única escrita da marca
     setAguardaCodigo(false);
     irPara(estado.tipo ? "dados" : "quem");
+  }
+
+  // Saída de quem fica preso na senha (updateUser sempre a falhar): sessão, rascunho e marca fora.
+  async function handleSairERecomecar() {
+    const { error } = await comLoading(() => createClient().auth.signOut().catch(() => ({ error: true })));
+    if (error) return setErro("Não foi possível sair. Verifica a ligação e tenta outra vez.");
+    const s = storage();
+    if (s) apagarRascunho(s); // e a marca da senha
+    window.location.assign("/cadastro");
   }
 
   async function handleReenviar() {
@@ -230,7 +255,7 @@ export function CadastroForm() {
     // (submeter de novo duplicava os filhos).
     setOnboardingPendente(!(await limparOnboarding()));
     const s = storage();
-    if (s) apagarRascunho(s);
+    if (s) apagarRascunho(s); // e a marca da senha
     setConcluido(true);
   }
 
@@ -262,8 +287,17 @@ export function CadastroForm() {
       return <QuemTreina key={passo} {...comum} />;
     case "conta":
       return (
-        <Conta key={passo} {...comum} onAvancar={handleEnviarCodigo} loading={loading} erro={erro}
-          senha={senha} confirmar={confirmar} onSenha={setSenha} onConfirmar={setConfirmar} />
+        <Conta
+          key={passo}
+          {...comum}
+          onAvancar={handleEnviarCodigo}
+          senha={senha}
+          confirmar={confirmar}
+          onSenha={setSenha}
+          onConfirmar={setConfirmar}
+          loading={loading}
+          erro={erro}
+        />
       );
     case "codigo":
       return (
@@ -273,13 +307,24 @@ export function CadastroForm() {
           onVoltar={comum.onVoltar}
           progresso={comum.progresso}
           erros={errosPasso("codigo", estado, { senha, confirmar })}
-          onVerificar={handleVerificar} onDefinirSenha={handleDefinirSenha} onReenviar={handleReenviar}
+          onVerificar={handleVerificar}
+          onDefinirSenha={handleDefinirSenha}
+          onReenviar={handleReenviar}
+          onSair={handleSairERecomecar}
           onEnganei={() => {
+            if (temSessao) return; // com sessão só se sai pela senha ou por "Sair e recomeçar"
             setAguardaCodigo(false);
             irPara("conta", true); // substitui: o voltar não regressa ao código do email errado
           }}
-          codigoGasto={temSessao} senha={senha} confirmar={confirmar} onSenha={setSenha} onConfirmar={setConfirmar}
-          countdown={countdown} loading={loading} erro={erro} aviso={aviso}
+          codigoGasto={temSessao}
+          senha={senha}
+          confirmar={confirmar}
+          onSenha={setSenha}
+          onConfirmar={setConfirmar}
+          countdown={countdown}
+          loading={loading}
+          erro={erro}
+          aviso={aviso}
         />
       );
     case "dados":

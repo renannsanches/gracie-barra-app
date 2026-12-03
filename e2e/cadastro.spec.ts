@@ -57,6 +57,11 @@ async function entrar(page: Page, email: string, password: string) {
   await page.click('button[type="submit"]');
   // Middleware sees onboarding flag → forces /cadastro
   await expect(page).toHaveURL(/\/cadastro/, { timeout: 15_000 });
+  // Sessão sem a marca deste dispositivo: primeiro a senha (a mesma serve: same_password = ok)
+  await expect(page.getByRole("heading", { name: "Escolhe a tua senha" })).toBeVisible({ timeout: 10_000 });
+  await page.getByLabel("Criar senha", { exact: true }).fill(password);
+  await page.getByLabel("Confirmar senha", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Guardar senha" }).click();
   await expect(page.getByRole("heading", { name: "Quem vai treinar?" })).toBeVisible({ timeout: 10_000 });
 }
 
@@ -133,6 +138,18 @@ test.describe("Cadastro — fluxo de registo", () => {
     expect(deps).toHaveLength(1);
     // Dependente fora do ranking até o afterAll o apagar
     await db.from("profiles").update({ ocultar_ranking: true }).eq("id", deps![0].dependente_id);
+  });
+
+  test("sessão sem a marca da senha volta à senha; Sair e recomeçar sai da sessão", async ({ page }) => {
+    const u = await criarUtilizador("marca");
+    await entrar(page, u.email, u.password);
+    // Como noutro dispositivo (ou com um rascunho velho): sem a marca não há ecrãs de dados
+    await page.evaluate(() => localStorage.removeItem("cadastro-senha-definida"));
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Escolhe a tua senha" })).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Sair e recomeçar" }).click();
+    await expect(page.getByRole("button", { name: "Criar conta" })).toBeVisible({ timeout: 10_000 }); // Boas-vindas, sem sessão
+    expect(await page.evaluate(() => localStorage.getItem("cadastro-rascunho"))).toBeNull();
   });
 
   test("recarregar no meio retoma o mesmo ecrã", async ({ page }) => {

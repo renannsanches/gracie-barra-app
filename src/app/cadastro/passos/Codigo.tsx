@@ -22,6 +22,7 @@ export function Codigo({
   onDefinirSenha,
   onReenviar,
   onEnganei,
+  onSair,
   codigoGasto,
   senha,
   confirmar,
@@ -36,6 +37,7 @@ export function Codigo({
   onDefinirSenha: () => void;
   onReenviar: () => void;
   onEnganei: () => void;
+  onSair: () => void; // com o código gasto: terminar a sessão e começar do zero
   codigoGasto: boolean;
   senha: string;
   confirmar: string;
@@ -156,6 +158,11 @@ export function Codigo({
           <PrimaryBtn type="submit" loading={loading} disabled={!codigoGasto && codigo.length < 6}>
             {codigoGasto ? "Guardar senha" : "Verificar"}
           </PrimaryBtn>
+          {codigoGasto && (
+            <button type="button" onClick={onSair} disabled={loading} className={`${linkBtn} mt-2 self-center`}>
+              Sair e recomeçar
+            </button>
+          )}
         </div>
       </form>
     </Shell>

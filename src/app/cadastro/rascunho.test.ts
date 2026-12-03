@@ -1,6 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { ESTADO_VAZIO, type EstadoWizard } from "./wizard";
-import { guardarRascunho, lerRascunho, apagarRascunho, passoInicial, CHAVE_RASCUNHO, type Rascunho } from "./rascunho";
+import {
+  guardarRascunho,
+  lerRascunho,
+  apagarRascunho,
+  passoInicial,
+  CHAVE_RASCUNHO,
+  marcarSenhaDefinida,
+  senhaDefinidaNeste,
+  type Rascunho,
+} from "./rascunho";
 
 function fake() {
   const m = new Map<string, string>();
@@ -73,27 +82,59 @@ describe("passoInicial", () => {
     const v = passoInicial({ sessao: null, rascunho: null });
     expect(v).toEqual({ passo: "boas_vindas", estado: ESTADO_VAZIO });
   });
-  it("com sessão", () => {
+  it("com sessão e a marca da senha deste dispositivo", () => {
     const e = est({ email: "a@b.pt", tipo: "responsavel" });
-    const sessao = { email: "A@b.pt ", tipo: null };
+    const sessao = { email: "A@b.pt ", tipo: null, senhaDefinida: true };
     const r = passoInicial({ sessao, rascunho: rasc({ passo: "filho-0", estado: e }) });
     expect(r.passo).toBe("filho-0");
     expect(r.estado.tipo).toBe("responsavel");
     expect(passoInicial({ sessao, rascunho: rasc({ passo: "codigo", estado: e }) }).passo).toBe("dados");
+    // aguardaCodigo de um rascunho velho não volta a pedir a senha: quem decide é a marca
+    expect(passoInicial({ sessao, rascunho: rasc({ passo: "faixa", aguardaCodigo: true, estado: e }) }).passo).toBe("faixa");
     const o = passoInicial({
-      sessao: { email: "a@b.pt", tipo: "aluno" },
+      sessao: { email: "a@b.pt", tipo: "aluno", senhaDefinida: true },
       rascunho: rasc({ estado: est({ email: "outro@x.pt", nome: "Z" }) }),
     });
     expect(o.passo).toBe("dados");
     expect(o.estado).toEqual({ ...ESTADO_VAZIO, email: "a@b.pt", tipo: "aluno" });
-    expect(passoInicial({ sessao: { email: "a@b.pt", tipo: null }, rascunho: null }).passo).toBe("quem");
+    expect(passoInicial({ sessao: { email: "a@b.pt", tipo: null, senhaDefinida: true }, rascunho: null }).passo).toBe("quem");
   });
-  it("com sessão e a senha por definir (código gasto, recarregou ou falhou): fica no código", () => {
+  it("com sessão sem a marca (link do email, outro dispositivo, rascunho velho): sempre a senha primeiro", () => {
     const e = est({ email: "a@b.pt", tipo: "aluno", nome: "Ana" });
-    for (const passo of ["codigo", "dados", "rever"] as const) {
-      const r = passoInicial({ sessao: { email: "A@b.pt", tipo: "aluno" }, rascunho: rasc({ passo, aguardaCodigo: true, estado: e }) });
-      expect(r.passo).toBe("codigo");
-      expect(r.estado).toMatchObject({ email: "A@b.pt", nome: "Ana" });
+    const sessao = { email: "A@b.pt", tipo: "aluno" as const, senhaDefinida: false };
+    for (const passo of ["codigo", "dados", "rever", "filho-0"] as const) {
+      for (const aguardaCodigo of [true, false]) {
+        const r = passoInicial({ sessao, rascunho: rasc({ passo, aguardaCodigo, estado: e }) });
+        expect(r.passo).toBe("codigo");
+        expect(r.estado).toMatchObject({ email: "A@b.pt", nome: "Ana" });
+      }
     }
+    expect(passoInicial({ sessao, rascunho: null })).toEqual({ passo: "codigo", estado: { ...ESTADO_VAZIO, email: "A@b.pt", tipo: "aluno" } });
+    const outro = passoInicial({ sessao, rascunho: rasc({ passo: "rever", estado: est({ email: "x@y.pt", nome: "Z" }) }) });
+    expect(outro.passo).toBe("codigo");
+    expect(outro.estado.nome).toBe("");
+  });
+});
+
+describe("marca da senha definida", () => {
+  it("só vale para o email marcado e sai ao apagar", () => {
+    const s = fake();
+    expect(senhaDefinidaNeste(s, "a@b.pt")).toBe(false);
+    marcarSenhaDefinida(s, " A@b.pt ");
+    expect(senhaDefinidaNeste(s, "a@b.pt")).toBe(true);
+    expect(senhaDefinidaNeste(s, "outro@b.pt")).toBe(false);
+    expect(senhaDefinidaNeste(s, "")).toBe(false);
+    apagarRascunho(s);
+    expect(senhaDefinidaNeste(s, "a@b.pt")).toBe(false);
+  });
+  it("gravar o rascunho (mesmo com lixo) nunca cria a marca", () => {
+    const s = fake();
+    guardarRascunho(s, { ...rasc({ estado: est({ email: "a@b.pt" }) }), senhaDefinida: true } as Rascunho);
+    expect(senhaDefinidaNeste(s, "a@b.pt")).toBe(false);
+  });
+  it("armazenamento bloqueado = sem marca", () => {
+    const bloqueado = { getItem: () => { throw new Error("x"); } };
+    expect(senhaDefinidaNeste(bloqueado, "a@b.pt")).toBe(false);
+    expect(senhaDefinidaNeste(null, "a@b.pt")).toBe(false);
   });
 });
