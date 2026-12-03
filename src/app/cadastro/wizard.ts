@@ -2,6 +2,8 @@
 // (a server action importa `classificarEmail`).
 import type { CategoriaFaixa, CorFaixa } from "../../lib/types";
 import { REGRA_SENHA_TEXTO, senhaValida } from "../../lib/senha";
+import { nifValido } from "../../lib/nif";
+import { telefoneParaE164 } from "../../lib/phone";
 import type { concluirCadastro } from "./cadastro-actions";
 
 export type TipoUsuario = "aluno" | "responsavel" | "aluno_responsavel";
@@ -137,6 +139,12 @@ export function categoriaPorIdade(ddmmaaaa: string, hoje: Date = new Date()): Ca
   return idade !== null && idade >= 16 ? "adulto" : "infantil";
 }
 
+export function categoriaDoFilho(filho: Filho, hoje: Date = new Date()): Filho {
+  if (!dataParaISO(filho.dataNasc, hoje)) return filho;
+  const categoria = categoriaPorIdade(filho.dataNasc, hoje);
+  return categoria === filho.categoria ? filho : { ...filho, categoria, faixa: "branca", graus: 0 };
+}
+
 export const ERRO_MENOR = "Menores de 17 anos inscrevem-se através de um pai ou mãe.";
 
 const nomeValido = (n: string) => n.trim().split(/\s+/).filter(Boolean).length >= 2;
@@ -145,6 +153,16 @@ const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e.trim());
 function errosSenha(senha = "", confirmar = ""): Record<string, string> {
   if (!senhaValida(senha)) return { senha: REGRA_SENHA_TEXTO };
   return senha === confirmar ? {} : { confirmar: "As senhas não coincidem." };
+}
+
+function erroTelefone(telefone: string | null): string | undefined {
+  if (!telefone?.trim()) return "Indica o telemóvel.";
+  if (!telefoneParaE164(telefone)) return "Telemóvel inválido.";
+}
+
+function erroNif(nif: string | null): string | undefined {
+  if (!nif?.trim()) return "Indica o NIF.";
+  if (!nifValido(nif)) return "NIF inválido. Confirma os 9 dígitos.";
 }
 
 export function errosPasso(
@@ -163,6 +181,10 @@ export function errosPasso(
     Object.assign(erros, errosSenha(extra.senha, extra.confirmar));
   } else if (id === "dados") {
     if (!nomeValido(e.nome)) erros.nome = "Insere nome e apelido.";
+    const telefone = erroTelefone(e.telefone);
+    if (telefone) erros.telefone = telefone;
+    const nif = erroNif(e.nif);
+    if (nif) erros.nif = nif;
     if (treinaProprio(e.tipo)) {
       const idade = calcularIdade(e.dataNasc, extra.hoje);
       if (idade === null) erros.dataNasc = "Indica a data de nascimento.";
@@ -172,6 +194,8 @@ export function errosPasso(
     const f = e.filhos[Number(id.slice(6))];
     if (!f || !nomeValido(f.nome)) erros.nome = "Insere nome e apelido do aluno.";
     if (!f || calcularIdade(f.dataNasc, extra.hoje) === null) erros.dataNasc = "Indica a data de nascimento.";
+    const nif = erroNif(f?.nif ?? null);
+    if (nif) erros.nif = nif;
   } else if (id === "contrato") {
     if (!e.termoAceito) erros.termo = "Tens de aceitar o contrato para continuar.";
   }
@@ -183,6 +207,11 @@ export function passosPorPreencher(e: EstadoWizard, hoje?: Date): PassoId[] {
   if (!e.tipo) return ["quem"];
   const passos = passosPara(e.tipo, e.filhos.length);
   return passos.slice(passos.indexOf("dados")).filter((p) => Object.keys(errosPasso(p, e, { hoje })).length > 0);
+}
+
+export function filhoPorPreencher(e: EstadoWizard, hoje: Date = new Date()): number | null {
+  const indice = e.filhos.findIndex((_, i) => Object.keys(errosPasso(`filho-${i}`, e, { hoje })).length > 0);
+  return indice < 0 ? null : indice;
 }
 
 // Menor que começou como "Eu": os seus dados passam para o 1.º filho e o ecrã de dados

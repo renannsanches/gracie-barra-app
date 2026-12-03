@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ESTADO_VAZIO,
   calcularIdade,
+  categoriaDoFilho,
   categoriaPorIdade,
   classificarEmail,
   dataParaISO,
   errosPasso,
+  filhoPorPreencher,
   filhoVazio,
   passoAposRemoverFilho,
   passoExistente,
@@ -18,6 +20,8 @@ import {
 } from "./wizard";
 
 const hoje = new Date(2026, 11, 2);
+const contactos = { telefone: "+351911234567", nif: "123456789" };
+const filhoCompleto = { ...filhoVazio(), nome: "Pedro Silva", dataNasc: "01/01/2016", nif: "123456789" };
 
 describe("passosPara", () => {
   it("aluno", () =>
@@ -107,11 +111,24 @@ describe("errosPasso", () => {
     expect(errosPasso("dados", { ...base, nome: "João Silva", dataNasc: "03/12/2009" }, { hoje })).toHaveProperty("dataNasc");
   });
   it("responsavel sem data", () =>
-    expect(errosPasso("dados", { ...ESTADO_VAZIO, tipo: "responsavel", nome: "Maria Silva", dataNasc: "" })).toEqual({}));
+    expect(errosPasso("dados", { ...ESTADO_VAZIO, ...contactos, tipo: "responsavel", nome: "Maria Silva" })).toEqual({}));
+  it.each(["aluno", "responsavel", "aluno_responsavel"] as const)("exige contactos para %s", (tipo) => {
+    const e = { ...base, tipo, nome: "Maria Silva", dataNasc: "02/12/2009" };
+    expect(errosPasso("dados", e, { hoje })).toEqual({ telefone: "Indica o telemóvel.", nif: "Indica o NIF." });
+    expect(errosPasso("dados", { ...e, telefone: "123", nif: "123456780" }, { hoje })).toEqual({
+      telefone: "Telemóvel inválido.", nif: "NIF inválido. Confirma os 9 dígitos.",
+    });
+    expect(errosPasso("dados", { ...e, ...contactos }, { hoje })).toEqual({});
+  });
   it("filho", () =>
     expect(errosPasso("filho-0", { ...base, filhos: [{ ...filhoVazio(), nome: "Pedro" }] })).toMatchObject({
       nome: "Insere nome e apelido do aluno.",
       dataNasc: "Indica a data de nascimento.",
+      nif: "Indica o NIF.",
+    }));
+  it("recusa o NIF inválido do filho", () =>
+    expect(errosPasso("filho-0", { ...base, filhos: [{ ...filhoCompleto, nif: "123456780" }] }, { hoje })).toEqual({
+      nif: "NIF inválido. Confirma os 9 dígitos.",
     }));
   it("conta", () => {
     const e = { ...base, email: "a@b.pt" };
@@ -138,19 +155,35 @@ describe("errosPasso", () => {
 
 describe("passosPorPreencher", () => {
   it("lista os ecrãs com erros, sem conta/código", () => {
-    const e = { ...ESTADO_VAZIO, tipo: "responsavel" as const, nome: "Maria Silva", filhos: [filhoVazio()] };
+    const e = { ...ESTADO_VAZIO, ...contactos, tipo: "responsavel" as const, nome: "Maria Silva", filhos: [filhoVazio()] };
     expect(passosPorPreencher(e, hoje)).toEqual(["filho-0", "contrato"]);
-    const ok = { ...e, termoAceito: true, filhos: [{ ...filhoVazio(), nome: "Pedro Silva", dataNasc: "01/01/2016" }] };
+    const ok = { ...e, termoAceito: true, filhos: [filhoCompleto] };
     expect(passosPorPreencher(ok, hoje)).toEqual([]);
+    expect(passosPorPreencher({ ...ok, telefone: "", nif: "", filhos: [{ ...filhoCompleto, nif: "" }] }, hoje)).toEqual(["dados", "filho-0"]);
+  });
+});
+
+describe("filhos", () => {
+  it("recalcula a categoria e repõe faixa e graus no dia em que faz 16 anos", () => {
+    const filho = { ...filhoCompleto, dataNasc: "02/12/2010", faixa: "cinza" as const, graus: 2 };
+    expect(categoriaDoFilho(filho, new Date(2026, 11, 1))).toEqual(filho);
+    expect(categoriaDoFilho(filho, hoje)).toEqual({ ...filho, categoria: "adulto", faixa: "branca", graus: 0 });
+    const dataInvalida = { ...filho, dataNasc: "31/02/2010" };
+    expect(categoriaDoFilho(dataInvalida, hoje)).toEqual(dataInvalida);
+  });
+  it("encontra o primeiro filho incompleto, mesmo depois de um completo", () => {
+    const e = { ...ESTADO_VAZIO, filhos: [filhoCompleto, { ...filhoCompleto, nif: "" }, filhoVazio()] };
+    expect(filhoPorPreencher(e, hoje)).toBe(1);
+    expect(filhoPorPreencher({ ...e, filhos: [filhoCompleto, filhoCompleto] }, hoje)).toBeNull();
   });
 });
 
 describe("paraInscricaoDeFilho", () => {
   it("passa nome, data e NIF do menor para o 1.º filho", () => {
-    const e = { ...ESTADO_VAZIO, tipo: "aluno" as const, nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123" };
+    const e = { ...ESTADO_VAZIO, tipo: "aluno" as const, nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123456789" };
     const r = paraInscricaoDeFilho(e, hoje);
     expect(r).toMatchObject({ tipo: "responsavel", nome: "", dataNasc: "", nif: "" });
-    expect(r.filhos).toEqual([{ ...filhoVazio(), nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123", categoria: "infantil" }]);
+    expect(r.filhos).toEqual([{ ...filhoVazio(), nome: "Rui Costa", dataNasc: "01/01/2012", nif: "123456789", categoria: "infantil" }]);
   });
   it("reaproveita um filho que já exista", () => {
     const e = { ...ESTADO_VAZIO, nome: "Ana Lima", dataNasc: "01/06/2009", filhos: [{ ...filhoVazio(), faixa: "cinza" as const }, filhoVazio()] };
