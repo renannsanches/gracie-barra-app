@@ -214,6 +214,32 @@ export function filhoPorPreencher(e: EstadoWizard, hoje: Date = new Date()): num
   return indice < 0 ? null : indice;
 }
 
+type PedidoCadastro = Parameters<typeof concluirCadastro>[0];
+
+export function prepararPedidoCadastro(
+  pedido: Pick<PedidoCadastro, "tipo" | "telefone" | "nif" | "dependentes">,
+  hoje: Date,
+): { ok: false; erro: string } | { ok: true; dependentes: PedidoCadastro["dependentes"] } {
+  const erro = erroTelefone(pedido.telefone) ?? erroNif(pedido.nif);
+  if (erro) return { ok: false, erro };
+
+  const dependentes: PedidoCadastro["dependentes"] = [];
+  if (pedido.tipo !== "aluno") {
+    for (const [i, dep] of pedido.dependentes.entries()) {
+      const rotulo = `${i + 1}.º filho`;
+      const nif = erroNif(dep.nif);
+      if (nif) return { ok: false, erro: `${rotulo}: ${nif}` };
+      const iso = dep.dataNasc ?? "";
+      const nascimento = iso.split("-").reverse().join("/");
+      if (dataParaISO(nascimento, hoje) !== iso) {
+        return { ok: false, erro: `${rotulo}: Indica a data de nascimento.` };
+      }
+      dependentes.push({ ...dep, categoria: categoriaPorIdade(nascimento, hoje) });
+    }
+  }
+  return { ok: true, dependentes };
+}
+
 // Menor que começou como "Eu": os seus dados passam para o 1.º filho e o ecrã de dados
 // fica para o pai ou mãe preencher.
 export function paraInscricaoDeFilho(e: EstadoWizard, hoje: Date = new Date()): EstadoWizard {

@@ -16,6 +16,7 @@ import {
   paraInscricaoDeFilho,
   passoPermitido,
   passosPara,
+  prepararPedidoCadastro,
   progresso,
 } from "./wizard";
 
@@ -224,6 +225,38 @@ describe("paraConcluir", () => {
 describe("passosPorPreencher", () => {
   it("sem tipo manda escolher quem treina", () => {
     expect(passosPorPreencher({ ...ESTADO_VAZIO, nome: "Ana Lima" }, hoje)).toEqual(["quem"]);
+  });
+});
+
+describe("prepararPedidoCadastro", () => {
+  const dependente = { ...filhoCompleto, dataNasc: "2010-12-02", categoria: "infantil" as const, faixa: null };
+  const pedido = { ...contactos, tipo: "responsavel" as const, dependentes: [dependente] };
+
+  it.each([
+    [{ telefone: null }, "Indica o telemóvel."],
+    [{ telefone: "123" }, "Telemóvel inválido."],
+    [{ nif: null }, "Indica o NIF."],
+    [{ nif: "123456780" }, "NIF inválido. Confirma os 9 dígitos."],
+    [{ dependentes: [dependente, { ...dependente, nif: null }] }, "2.º filho: Indica o NIF."],
+    [{ dependentes: [{ ...dependente, nif: "123456780" }] }, "1.º filho: NIF inválido. Confirma os 9 dígitos."],
+    [{ dependentes: [{ ...dependente, dataNasc: "2010-02-31" }] }, "1.º filho: Indica a data de nascimento."],
+  ] as const)("recusa %j antes de gravar", (alteracao, erro) => {
+    const invalidos = { ...pedido, ...alteracao, dependentes: "dependentes" in alteracao ? [...alteracao.dependentes] : pedido.dependentes };
+    expect(prepararPedidoCadastro(invalidos, hoje)).toEqual({ ok: false, erro });
+  });
+
+  it("ignora a categoria recebida e conserva a faixa", () => {
+    const dep = { ...dependente, categoria: "adulto_infantil" as const, faixa: "azul" as const, graus: 2 };
+    expect(prepararPedidoCadastro({ ...pedido, dependentes: [dep] }, hoje)).toEqual({
+      ok: true, dependentes: [{ ...dep, categoria: "adulto" }],
+    });
+    expect(prepararPedidoCadastro(pedido, new Date(2026, 11, 1))).toEqual({ ok: true, dependentes: [dependente] });
+  });
+
+  it("ignora dependentes no tipo aluno", () => {
+    expect(prepararPedidoCadastro({
+      ...pedido, tipo: "aluno", nif: "123456789", dependentes: [{ ...dependente, nif: null }],
+    }, hoje)).toEqual({ ok: true, dependentes: [] });
   });
 });
 
