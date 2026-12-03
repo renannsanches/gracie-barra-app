@@ -345,10 +345,13 @@ Boas-vindas → **Quem** → Conta (email + password, `signUp` com `user_metadat
 - **Email já usado:** a server action `estadoEmail` classifica-o (`classificarEmail`): `confirmado` → "Este email já tem conta" com link para `/login`; `por_confirmar` → reenvia o código (`auth.resend`); `livre` → `signUp`
 - **Senha depois do código:** a conta por confirmar pode ter sido criada por outra pessoa com a senha dela, por isso depois do `verifyOtp` a senha escrita agora vai para a conta (`definirSenha` em `conta-auth.tsx`: `updateUser({ password })`, `same_password` = ok, e `signOut({ scope: "others" })`) antes de qualquer ecrã de dados. Qualquer sessão em onboarding sem a marca deste dispositivo (`localStorage["cadastro-senha-definida"]`, escrita só quando `definirSenha` corre bem, apagada ao concluir) abre no Código só com a senha — incluindo login a meio do registo, link do email ou outro dispositivo; o `user_metadata` não conta como prova. Recarregar no Código antes de verificar pede a senha outra vez; com o código gasto e a senha a falhar há "Guardar senha" (sem código novo) e "Sair e recomeçar"
 - **Data de nascimento obrigatória para quem treina** (o próprio e cada filho). Quem escolhe "Eu" com 16 anos ou menos vê o aviso de menor e o botão "Mudar para inscrição de filho" (os dados passam para o 1.º filho e o tipo para `responsavel`)
-- **Faixa branca por defeito** ("Estou a começar" pré-escolhido; "Já treino" abre faixa e graus). A **categoria do filho** sai da idade (≥16 anos adulto, senão infantil) até a pessoa a mudar à mão
+- Nome, telemóvel e NIF são obrigatórios no ecrã Dados em todos os tipos. Cada filho precisa de nome, data de nascimento e NIF. O NIF valida o dígito de controlo português.
+- **Faixa branca por defeito** ("Estou a começar" pré-escolhido; "Já treino" abre faixa e graus). A categoria do filho é só de leitura: Infantil até aos 15 anos e Adulto a partir dos 16.
+- Em Filho N, "Remover este filho" aparece no topo a partir do segundo. "+ Adicionar outro filho" aparece antes de "Continuar" e fica desactivado enquanto houver um filho por preencher.
 - Ao concluir, `user_metadata.onboarding` e `tipo_cadastro` são limpos (`limparOnboarding`); se isso falhar, o Pronto tenta outra vez antes de entrar, sem submeter de novo
 
 Ao concluir cadastro (`src/app/cadastro/cadastro-actions.ts`):
+- Antes de guardar, valida o telemóvel e os NIFs e calcula a categoria dos filhos pela data de nascimento com o dia de Lisboa.
 - `user_metadata.onboarding` é limpo → middleware liberta o acesso
 - 6 mensalidades geradas automaticamente, dia 5 (fim-de-semana passa para segunda: sábado → 7, domingo → 6). A primeira é a do mês corrente se o registo for nos dias 1–10, senão a do mês seguinte. Os dependentes recebem as suas 6; um responsável puro não recebe nenhuma
 - O valor vem da modalidade padrão (Jiu-Jitsu Academia) e cria-se a linha em `aluno_modalidades`; 62 €/55 € são só o fallback quando não há modalidade padrão

@@ -1,6 +1,6 @@
 # Cadastro em wizard — estado e passagem de testemunho
 
-**Actualizado em 2026-12-03.** Este ficheiro existe igual nos dois repositórios (`gracie-barra-app` e `academia-app`). Serve para quem pega no trabalho a meio: o que foi feito, porquê, como, e o que falta. Ciclo de trabalho: **Claude planeia → Codex executa → Claude revê** (ver `AGENTS.md`).
+**Actualizado em 2026-12-03.** Este ficheiro existe nos dois repositórios (`gracie-barra-app` e `academia-app`). Serve para quem pega no trabalho a meio: o que foi feito, porquê, como, e o que falta. Ciclo de trabalho: **Claude planeia → Codex executa → Claude revê** (ver `AGENTS.md`).
 
 Documentos de origem:
 - Desenho: `docs/superpowers/specs/2026-12-02-cadastro-wizard-design.md` (nos dois repos).
@@ -30,11 +30,13 @@ Boas-vindas → **Quem vai treinar?** (Eu / O meu filho ou filha / Eu e o meu fi
 - "Passo X de N", com N calculado pelo tipo e pelo número de filhos. A barra só chega a 100 % no Rever.
 - Cada ecrã é um `<form>`: Enter avança, erros inline com `aria-live`, foco no título ao mudar de ecrã, voltar do browser recua um ecrã (`history.pushState` / `popstate`).
 - Menor de 17 anos que escolheu "Eu": um único aviso e um botão "Mudar para inscrição de filho", que passa os dados dele para o 1.º filho.
-- Categoria do filho pré-escolhida pela idade (< 16 → infantil). Quem treina por si é sempre adulto.
+- Nome, telemóvel e NIF do titular são obrigatórios em todos os tipos. Cada filho precisa de nome, data de nascimento e NIF.
+- Categoria do filho só de leitura, pela idade (< 16 → Infantil, a partir dos 16 → Adulto). Rascunhos antigos retomam com a categoria recalculada e o Rever assinala campos em falta.
+- "Remover este filho" no topo a partir do segundo. "+ Adicionar outro filho" acima de "Continuar", activo só depois de preencher todos os filhos.
 - O tipo de inscrição vai para `user_metadata.tipo_cadastro` no `signUp`, para se recuperar se o rascunho se perder.
 - Rascunho em `localStorage["cadastro-rascunho"]`, **nunca com a senha**. Recarregar retoma o mesmo ecrã.
 - Email já começado e por confirmar → código novo em vez de erro. Email confirmado → "já tem conta" com link para o login.
-- `concluirCadastro` (a server action que grava perfis, dependentes e mensalidades) **não mudou**.
+- `concluirCadastro` valida o telemóvel e os NIFs e recalcula a categoria dos dependentes antes de gravar.
 
 ## 3. Como foi feito
 
@@ -77,7 +79,8 @@ Execução: TDD com subagentes por tarefa, revisão de cada tarefa e revisão fi
 | Estado do email | `estadoEmail` na action | `estadoEmail(email, slug)` em `src/lib/academia.ts`: lê todas as páginas de `listUsers`; **falha fechado** (`"erro"` → não faz `signUp` nem reenvio); conta por confirmar de outra academia → `"outra_academia"` (erro, sem reenvio) |
 | Idade | relógio do dispositivo | dia da academia (`hojeNoFuso`) |
 | Faixas e graus | constantes | configuração da academia (`useFaixas`, `faixasDaCategoria`, `grausMaximos`); `faixaEfectiva` resolve "Estou a começar" |
-| Categoria do filho | Adulto / Infantil | Adulto / Infantil / Adulto e Infantil |
+| Categoria do filho | Adulto / Infantil, pela idade | Adulto / Infantil, pela idade. O staff pode depois escolher Adulto e Infantil na ficha |
+| NIF | Obrigatório, com dígito de controlo português | Obrigatório, com dígito de controlo português quando o idioma é `pt-PT` |
 | Marca e contrato | Gracie Barra, PDF fixo | `useMarca`, `LogoAcademia`; PDF de `academias.contrato_pdf_url` (sem PDF, texto sem link) |
 | Pronto | → `/perfil` | `refreshSession`; com `cadastro_aprovacao` → `/aguardando`, senão `/perfil` |
 | Sem academia | — | não chama `signUp` nem reenvio: "Pede o link de inscrição à tua academia." |
@@ -88,12 +91,16 @@ Execução: TDD com subagentes por tarefa, revisão de cada tarefa e revisão fi
 |---|---|---|
 | Ramo | `feat/cadastro-wizard` (worktree `.claude/worktrees/cadastro-wizard`) | `feat/cadastro-wizard` (worktree `.claude/worktrees/cadastro-wizard`) |
 | Base | `df9cbc3` (`master` de produção, #82) | `ad38d22` (`origin/master`, #20) |
-| Último commit de código (depois dele só docs) | `b3b3957` | `78a5909` |
+| Commit da validação no servidor | `0cdf9e0` | `b5ad3a0` |
 | No GitHub | PR #83 aberto, com HEAD `0cbc715` (**versão vulnerável**, secção 4). Os 3 commits da correção (`0aecbdd`, `5ada238`, `b3b3957`) **ainda não têm push** | Sem push, sem PR |
-| vitest | 192/192 | 426/426 |
+| vitest | 213/213 | 448/448 |
 | tsc / lint | ok / 0 erros | ok / 0 erros |
-| E2E do cadastro | **não corrido** (Famalicão não tem BD de teste; ver secção 8) | 12/12 no Supabase de teste; suite toda 47 ok, 1 saltado |
+| E2E do cadastro | **não corrido** (Famalicão não tem BD de teste; ver secção 8) | 14/14 no Supabase de teste após os ajustes. Inclui dois filhos e retoma de um rascunho antigo |
 | Browser | percurso do Task 4 feito antes da correção da senha | página abre em 375×812; registo real a ser testado pelo dono |
+
+Na primeira corrida da suite completa após os ajustes, 42 testes passaram, três excederam o limite de tempo, cinco foram bloqueados pelo grupo em série de Configurações e um foi saltado por falta da referência de graduação. O Auth da BD de teste ficou com zero contas `e2e-cadastro-*`.
+
+Na repetição de Pendentes, Plataforma e Configurações, passaram 10 de 11 testes. O teste de criação de academia continuou a falhar à espera do link de definir senha.
 
 **Não fazer merge do PR #83** antes de o push da correção chegar ao PR.
 
@@ -108,7 +115,7 @@ Supabase de teste do academia-app (`luakxrtecetdkccoctzm`): o dono configurou em
 | 3 | academia-app: o dono faz um registo real em `http://localhost:3000/cadastro?academia=demo`; percurso dos 3 tipos em 375×812 (ver o plano de Famalicão, "Verificação") | Dono + Claude |
 | 4 | academia-app: juntar `7d9f9be` com `7546ad2` (não compila sozinho) ou fazer squash no merge; push e PR para `master` | Agente, **só com OK do dono** |
 | 5 | Famalicão, depois do merge e do deploy: um registo real em produção para confirmar o Concluir; apagar essa conta só com backup verificado e confirmação do dono | Dono + agente |
-| 5b | Ajustes pedidos pelo dono depois do teste local: campos obrigatórios (telemóvel, NIF, NIF do filho), categoria do filho só pela idade, ordem dos botões, não criar filho com outro por preencher. Plano: `docs/superpowers/plans/2026-12-03-cadastro-filhos-obrigatorios.md` | Codex executa, Claude revê |
+| 5b | Rever os ajustes de campos obrigatórios, categoria pela idade e navegação entre filhos em commits locais. Plano: `docs/superpowers/plans/2026-12-03-cadastro-filhos-obrigatorios.md` | Claude revê após o porte |
 | 6 | Famalicão: tirar dev, E2E e Previews da Vercel da BD do academia-app e dar a Famalicão uma BD de teste própria (opções e custos; nada na Vercel ou no Supabase sem OK) | Claude planeia |
 
 ## 8. Pendentes conhecidos

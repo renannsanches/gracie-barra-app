@@ -30,9 +30,9 @@ O `/cadastro` gera muita confusão. O dono confirmou três sintomas reais:
 | `quem` | todos | 3 cartões: **Eu** (`aluno`) · **O meu filho / filha** (`responsavel`) · **Eu e o meu filho** (`aluno_responsavel`) |
 | `conta` | todos | email + senha + confirmar |
 | `codigo` | todos | `InputOTP` (colar, `autocomplete="one-time-code"`), email visível + "Enganei-me no email", dica Spam/Promoções, reenvio a 60 s |
-| `dados` | todos | nome, telemóvel, nascimento (só se treina), NIF. Título: "Os teus dados" / "Dados do responsável" |
+| `dados` | todos | nome, telemóvel e NIF obrigatórios. Data de nascimento obrigatória para quem treina. Título: "Os teus dados" / "Dados do responsável" |
 | `faixa` | `aluno`, `aluno_responsavel` | "Estou a começar (branca)" pré-escolhido, ou "Já treino" → faixa e graus de adulto. Sem selector de categoria: quem treina por si é `adulto` |
-| `filho-N` | `responsavel`, `aluno_responsavel` | um ecrã por filho: nome, nascimento, NIF, categoria (pré-escolhida pela idade), faixa e graus; "+ Adicionar outro filho"; "Remover este filho" a partir do 2.º |
+| `filho-N` | `responsavel`, `aluno_responsavel` | um ecrã por filho: nome, nascimento e NIF obrigatórios, categoria calculada, faixa e graus. "Remover este filho" no topo a partir do 2.º. "+ Adicionar outro filho" antes de "Continuar" |
 | `contrato` | todos | contacto de emergência, nota de privacidade, checkbox com link para o PDF real do contrato |
 | `rever` | todos | resumo por blocos com "Editar" → **Concluir inscrição** |
 | pronto | todos | "Tudo pronto" → **Entrar na app** (`/perfil`, a sessão já existe) |
@@ -57,7 +57,8 @@ Regras de UX:
 
 - A data de nascimento passa a ser **obrigatória** para quem treina (o próprio e os filhos). Sem ela, o aviso de menor não funciona e um filho levava o preço de adulto (`calcularIdade(null)` devolve 99 em `cadastro-actions.ts`).
 - A faixa por defeito é `branca` com 0 graus (hoje é `null`).
-- A categoria de um filho é pré-escolhida por idade: < 16 → `infantil`, senão `adulto`. É editável.
+- A categoria de um filho é só de leitura: < 16 → `infantil`, a partir dos 16 → `adulto`. O servidor aplica a mesma regra pela data de nascimento.
+- "+ Adicionar outro filho" fica disponível quando todos os filhos estão preenchidos. Se faltar preencher outro filho, o ecrã indica qual.
 - Os ecrãs passam a Tailwind com os tokens. O aspecto mantém-se: botões redondos de 56px, títulos grandes, Boas-vindas e Pronto escuros.
 
 ## O que fica igual

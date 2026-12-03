@@ -14,6 +14,9 @@ Histórico das alterações em produção (`renannsanches/gracie-barra-app`, ram
 
 ## Dezembro 2026
 
+### 2026-12-03 (ajustes no ramo `feat/cadastro-wizard`, ainda sem merge)
+- **Cadastro.** Telemóvel e NIF do titular e NIF dos filhos passam a obrigatórios, com verificação do dígito de controlo português. A categoria do filho segue a idade no ecrã e no servidor. Remover fica no topo e Adicionar acima de Continuar. Enquanto houver um filho por preencher, Adicionar fica desactivado. Rascunhos antigos retomam com a categoria corrigida e assinalam campos em falta no resumo.
+
 ### 2026-12-03
 - **Docs para agentes (no ramo do #83).** Novo `AGENTS.md` (o que ler, regras, ciclo "Claude planeia → Codex executa → Claude revê", estado) e `docs/superpowers/handoff/2026-12-03-cadastro-wizard.md` (porquê, o que, como e onde está o cadastro em wizard, igual no academia-app). `CLAUDE.md`: cabeçalho com `master` = `df9cbc3` (#82), Famalicão sem BD de teste (o `luakxr…` é do academia-app; Previews da Vercel ainda apontam para lá), roadmap comercial feito no repo `academia-app`, lista de PRs abertos de 2026-12-03.
 

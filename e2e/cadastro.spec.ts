@@ -72,9 +72,8 @@ async function ateAoPrimeiroFilho(page: Page) {
   await page.getByRole("button", { name: /O meu filho \/ filha/ }).click();
   await expect(page.getByRole("heading", { name: "Dados do responsável" })).toBeVisible();
   await page.getByLabel("Nome completo").fill("Maria Teste");
-  await page.getByLabel("Telemóvel").click();
-  await page.getByLabel("Telemóvel").press("End");
-  await page.getByLabel("Telemóvel").pressSequentially("912345678");
+  await page.getByLabel("Telemóvel").fill("+351912345678");
+  await expect(page.getByLabel("Telemóvel")).toHaveValue("+351 912 345 678");
   await page.getByLabel("NIF").fill("123456789");
   await continuar(page);
   await expect(page.getByRole("heading", { name: "Dados do 1.º filho" })).toBeVisible();
@@ -119,6 +118,7 @@ test.describe("Cadastro — fluxo de registo", () => {
 
     await page.getByLabel("Nome completo").fill("Pedro Teste");
     await page.getByLabel("Data de nascimento").fill("01012016");
+    await page.getByLabel("NIF").fill("123456789");
     await continuar(page);
 
     await expect(page.getByRole("heading", { name: "Emergência e contrato" })).toBeVisible();
@@ -132,12 +132,79 @@ test.describe("Cadastro — fluxo de registo", () => {
     await expect(page.getByRole("heading", { name: /Tudo pronto/ })).toBeVisible({ timeout: 20_000 });
 
     const db = admin();
-    const { data: perfil } = await db.from("profiles").select("perfil").eq("id", u.id).single();
-    expect(perfil?.perfil).toBe("responsavel");
+    const { data: perfil } = await db.from("profiles").select("perfil, telefone, nif").eq("id", u.id).single();
+    expect(perfil).toMatchObject({ perfil: "responsavel", telefone: "+351912345678", nif: "123456789" });
     const { data: deps } = await db.from("dependentes").select("dependente_id").eq("responsavel_id", u.id);
     expect(deps).toHaveLength(1);
     // Dependente fora do ranking até o afterAll o apagar
     await db.from("profiles").update({ ocultar_ranking: true }).eq("id", deps![0].dependente_id);
+  });
+
+  test("categoria pela idade e não adiciona mais filhos enquanto o segundo estiver por preencher", async ({ page }) => {
+    const u = await criarUtilizador("dois-filhos");
+    await entrar(page, u.email, u.password);
+    await ateAoPrimeiroFilho(page);
+
+    const data = page.getByLabel("Data de nascimento");
+    const nif = page.getByLabel("NIF");
+    const adicionar = page.getByRole("button", { name: "+ Adicionar outro filho" });
+    await expect(page.getByText("Categoria: definida pela data de nascimento")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Adulto|Infantil|Adulto e Infantil)$/ })).toHaveCount(0);
+    await page.getByLabel("Nome completo").fill("Pedro Teste");
+    const ano = new Date().getFullYear();
+    await data.fill(`0101${ano - 10}`);
+    await expect(page.getByText("Categoria: Infantil (menos de 16 anos)")).toBeVisible();
+    await data.fill(`0101${ano - 20}`);
+    await expect(page.getByText("Categoria: Adulto (16 anos ou mais)")).toBeVisible();
+    await expect(adicionar).toBeDisabled();
+    await nif.fill("123456780");
+    await nif.blur();
+    await expect(nif).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("NIF inválido. Confirma os 9 dígitos.")).toBeVisible();
+    await nif.fill("123456789");
+    // O App Router pode substituir os metadados do passo numa actualização em segundo plano.
+    await page.evaluate(() => {
+      const entrada = { ...window.history.state };
+      delete entrada.passo;
+      delete entrada.idx;
+      window.history.replaceState(entrada, "");
+    });
+    await adicionar.click();
+
+    const segundo = page.getByRole("heading", { name: "Dados do 2.º filho" });
+    await expect(segundo).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remover este filho" })).toBeVisible();
+    await page.getByRole("button", { name: "Voltar" }).click();
+    await expect(page.getByRole("heading", { name: "Dados do 1.º filho" })).toBeVisible();
+    await expect(adicionar).toBeDisabled();
+    await expect(page.getByText("Preenche os dados do 2.º filho antes de adicionar outro.")).toBeVisible();
+    await continuar(page);
+    await expect(segundo).toBeVisible();
+    await page.getByLabel("Nome completo").fill("Ana Teste");
+    await data.fill(`0101${ano - 10}`);
+    await nif.fill("123456789");
+    await expect(adicionar).toBeEnabled();
+  });
+
+  test("reabre rascunho antigo no resumo com categoria corrigida e NIF pendente", async ({ page }) => {
+    const u = await criarUtilizador("rascunho-antigo");
+    await entrar(page, u.email, u.password);
+    await ateAoPrimeiroFilho(page);
+    await page.evaluate(() => {
+      const chave = "cadastro-rascunho";
+      const rascunho = JSON.parse(localStorage.getItem(chave)!);
+      rascunho.passo = "rever";
+      rascunho.estado.termoAceito = true;
+      rascunho.estado.filhos = [{
+        nome: "Pedro Teste", dataNasc: "01/01/2016", nif: "", categoria: "adulto", faixa: "azul", graus: 2,
+      }];
+      localStorage.setItem(chave, JSON.stringify(rascunho));
+    });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Está tudo certo?" })).toBeVisible();
+    await expect(page.getByText("Infantil", { exact: true })).toBeVisible();
+    await expect(page.getByText("Falta preencher")).toBeVisible();
+    await expect(page.getByTestId("btn-concluir-cadastro")).toBeDisabled();
   });
 
   test("sessão sem a marca da senha volta à senha; Sair e recomeçar sai da sessão", async ({ page }) => {
