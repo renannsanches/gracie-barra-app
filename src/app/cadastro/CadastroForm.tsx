@@ -19,6 +19,7 @@ import {
   passosPara,
   passosPorPreencher,
   progresso,
+  resultadoVerificarCodigo,
   temFilhos,
   type EstadoWizard,
   type Filho as FilhoT,
@@ -218,9 +219,14 @@ export function CadastroForm() {
   // Só se avança com a senha desta pessoa na conta (aguardaCodigo fica true até lá, também no rascunho).
   async function handleVerificar(code: string) {
     if (Object.keys(errosPasso("codigo", estado, { senha, confirmar })).length > 0) return;
-    const e = await comLoading(() => verificarCodigo(estado.email.trim().toLowerCase(), code));
-    if (e) return setErro(e);
-    setTemSessao(true); // código gasto: se a senha falhar, tenta-se outra vez sem código novo
+    const verificacao = resultadoVerificarCodigo(
+      await comLoading(() => verificarCodigo(estado.email.trim().toLowerCase(), code)),
+    );
+    if ("erro" in verificacao) return setErro(verificacao.erro);
+    // O histórico pode ter mudado durante o pedido. A senha continua obrigatória.
+    setTemSessao(verificacao.temSessao);
+    setAguardaCodigo(verificacao.aguardaCodigo);
+    irPara(verificacao.passo, true);
     await handleDefinirSenha();
   }
 

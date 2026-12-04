@@ -18,6 +18,7 @@ import {
   passosPara,
   prepararPedidoCadastro,
   progresso,
+  resultadoVerificarCodigo,
 } from "./wizard";
 
 const hoje = new Date(2026, 11, 2);
@@ -47,6 +48,15 @@ describe("progresso", () => {
 });
 
 describe("navegacao", () => {
+  it("com código aceite, exige a senha antes de abrir os dados", () => {
+    const resultado = resultadoVerificarCodigo(null);
+    expect(resultado).toEqual({ passo: "codigo", temSessao: true, aguardaCodigo: true });
+    if ("erro" in resultado) throw new Error(resultado.erro);
+    expect(passoPermitido("dados", resultado.temSessao, resultado.aguardaCodigo)).toBe("codigo");
+  });
+  it("rejeita a transição se o código falhar", () => {
+    expect(resultadoVerificarCodigo("Código expirado.")).toEqual({ erro: "Código expirado." });
+  });
   it("passoPermitido", () => {
     expect(passoPermitido("codigo", true, false)).toBe("quem");
     expect(passoPermitido("codigo", false, false)).toBe("codigo");

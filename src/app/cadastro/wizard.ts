@@ -124,6 +124,11 @@ export function passoPermitido(id: PassoId, temSessao: boolean, aguardaCodigo: b
   return temSessao && (id === "boas_vindas" || id === "conta" || id === "codigo") ? "quem" : id;
 }
 
+export function resultadoVerificarCodigo(erro: string | null) {
+  if (erro) return { erro };
+  return { passo: "codigo", temSessao: true, aguardaCodigo: true } as const;
+}
+
 // Passo vindo do histórico/rascunho que já não existe (filho removido, tipo mudado) → o mais próximo.
 export function passoExistente(id: PassoId, tipo: TipoUsuario | null, nFilhos: number): PassoId {
   if (id === "boas_vindas" || passosPara(tipo, nFilhos).includes(id)) return id;
