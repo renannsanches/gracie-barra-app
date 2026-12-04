@@ -1,6 +1,6 @@
 # Cadastro em wizard — estado e passagem de testemunho
 
-**Actualizado em 2026-12-03.** Este ficheiro existe nos dois repositórios (`gracie-barra-app` e `academia-app`). Serve para quem pega no trabalho a meio: o que foi feito, porquê, como, e o que falta. Ciclo de trabalho: **Claude planeia → Codex executa → Claude revê** (ver `AGENTS.md`).
+**Actualizado em 2026-12-04.** Este ficheiro existe nos dois repositórios (`gracie-barra-app` e `academia-app`). Serve para quem pega no trabalho a meio: o que foi feito, porquê, como, e o que falta. Ciclo de trabalho: **Claude planeia → Codex executa → Claude revê** (ver `AGENTS.md`).
 
 Documentos de origem:
 - Desenho: `docs/superpowers/specs/2026-12-02-cadastro-wizard-design.md` (nos dois repos).
@@ -85,22 +85,22 @@ Execução: TDD com subagentes por tarefa, revisão de cada tarefa e revisão fi
 | Pronto | → `/perfil` | `refreshSession`; com `cadastro_aprovacao` → `/aguardando`, senão `/perfil` |
 | Sem academia | — | não chama `signUp` nem reenvio: "Pede o link de inscrição à tua academia." |
 
-## 6. Onde estamos (2026-12-03)
+## 6. Onde estamos (2026-12-04)
 
 | | Famalicão (`renannsanches/gracie-barra-app`) | academia-app (`renannsanches/academia-app`) |
 |---|---|---|
 | Ramo | `feat/cadastro-wizard` (worktree `.claude/worktrees/cadastro-wizard`) | `feat/cadastro-wizard` (worktree `.claude/worktrees/cadastro-wizard`) |
 | Base | `df9cbc3` (`master` de produção, #82) | `ad38d22` (`origin/master`, #20) |
-| Commit da validação no servidor | `0cdf9e0` | `b5ad3a0` |
+| Revisão de 04/12, por ordem (senha, faixa, NIF, idade) | `29ad91f`, `3a42fb1`, `6dc56c6`, `93082d3` | `8f14858`, `807a313`, `31948d0`, `8e72abd` |
 | No GitHub | PR #83 aberto, com HEAD `0cbc715` (**versão vulnerável**, secção 4). Os 3 commits da correção (`0aecbdd`, `5ada238`, `b3b3957`) **ainda não têm push** | Sem push, sem PR |
-| vitest | 213/213 | 448/448 |
-| tsc / lint | ok / 0 erros | ok / 0 erros |
-| E2E do cadastro | **não corrido** (Famalicão não tem BD de teste; ver secção 8) | 14/14 no Supabase de teste após os ajustes. Inclui dois filhos e retoma de um rascunho antigo |
+| vitest | 219/219 | 454/454 |
+| tsc / lint | ok / 0 erros, 31 avisos | ok / 0 erros, 24 avisos |
+| E2E do cadastro | **não corrido** (Famalicão não tem BD de teste, ver secção 8) | 14/14 em 04/12 no Supabase de teste. Zero contas `e2e-cadastro-*` no Auth |
 | Browser | percurso do Task 4 feito antes da correção da senha | página abre em 375×812; registo real a ser testado pelo dono |
 
-Na primeira corrida da suite completa após os ajustes, 42 testes passaram, três excederam o limite de tempo, cinco foram bloqueados pelo grupo em série de Configurações e um foi saltado por falta da referência de graduação. O Auth da BD de teste ficou com zero contas `e2e-cadastro-*`.
+Na corrida completa de 03/12, 42 testes passaram, três excederam o limite de tempo, cinco foram bloqueados pelo grupo em série de Configurações e um foi saltado por falta da referência de graduação. A repetição de Pendentes, Plataforma e Configurações passou 10 de 11.
 
-Na repetição de Pendentes, Plataforma e Configurações, passaram 10 de 11 testes. O teste de criação de academia continuou a falhar à espera do link de definir senha.
+Em 04/12, a Plataforma correu isolada no servidor local aquecido. Passaram 2 de 3 testes. No teste de criação de academia, o trace mostra que o clique chegou cerca de 200 ms antes de terminar o carregamento de `main-app.js`. O formulário fez um GET nativo sem chamar a ação de criação. O campo «Link de definir senha» não apareceu.
 
 **Não fazer merge do PR #83** antes de o push da correção chegar ao PR.
 

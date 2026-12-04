@@ -14,6 +14,9 @@ Histórico das alterações em produção (`renannsanches/gracie-barra-app`, ram
 
 ## Dezembro 2026
 
+### 2026-12-04 (ramo local `feat/cadastro-wizard`)
+- **Correções da revisão do cadastro.** Confirmar o código repõe o passo da senha mesmo se a pessoa voltar durante o pedido. O servidor repõe faixa e graus quando corrige a categoria do filho. O titular e os dependentes ficam com o NIF sem espaços. A categoria dos filhos é recalculada com o dia da submissão.
+
 ### 2026-12-03 (ajustes no ramo `feat/cadastro-wizard`, ainda sem merge)
 - **Cadastro.** Telemóvel e NIF do titular e NIF dos filhos passam a obrigatórios, com verificação do dígito de controlo português. A categoria do filho segue a idade no ecrã e no servidor. Remover fica no topo e Adicionar acima de Continuar. Enquanto houver um filho por preencher, Adicionar fica desactivado. Rascunhos antigos retomam com a categoria corrigida e assinalam campos em falta no resumo.
 
