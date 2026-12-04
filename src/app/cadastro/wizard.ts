@@ -239,7 +239,8 @@ export function prepararPedidoCadastro(
       if (dataParaISO(nascimento, hoje) !== iso) {
         return { ok: false, erro: `${rotulo}: Indica a data de nascimento.` };
       }
-      dependentes.push({ ...dep, categoria: categoriaPorIdade(nascimento, hoje) });
+      const categoria = categoriaPorIdade(nascimento, hoje);
+      dependentes.push(categoria === dep.categoria ? dep : { ...dep, categoria, faixa: "branca", graus: 0 });
     }
   }
   return { ok: true, dependentes };

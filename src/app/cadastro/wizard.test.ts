@@ -255,12 +255,18 @@ describe("prepararPedidoCadastro", () => {
     expect(prepararPedidoCadastro(invalidos, hoje)).toEqual({ ok: false, erro });
   });
 
-  it("ignora a categoria recebida e conserva a faixa", () => {
+  it("repõe a faixa e os graus quando corrige a categoria recebida", () => {
     const dep = { ...dependente, categoria: "adulto_infantil" as const, faixa: "azul" as const, graus: 2 };
     expect(prepararPedidoCadastro({ ...pedido, dependentes: [dep] }, hoje)).toEqual({
-      ok: true, dependentes: [{ ...dep, categoria: "adulto" }],
+      ok: true, dependentes: [{ ...dep, categoria: "adulto", faixa: "branca", graus: 0 }],
     });
-    expect(prepararPedidoCadastro(pedido, new Date(2026, 11, 1))).toEqual({ ok: true, dependentes: [dependente] });
+  });
+
+  it("mantém a faixa e os graus quando a categoria já está correcta", () => {
+    const dep = { ...dependente, categoria: "adulto" as const, faixa: "azul" as const, graus: 2 };
+    expect(prepararPedidoCadastro({ ...pedido, dependentes: [dep] }, hoje)).toEqual({
+      ok: true, dependentes: [dep],
+    });
   });
 
   it("ignora dependentes no tipo aluno", () => {
