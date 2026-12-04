@@ -7,7 +7,7 @@ import { concluirCadastro } from "./cadastro-actions";
 import { definirSenha, enviarCodigo, limparOnboarding, reenviarCodigo, verificarCodigo } from "./conta-auth";
 import {
   ESTADO_VAZIO,
-  categoriaDoFilho,
+  categoriasDosFilhos,
   errosPasso,
   filhoPorPreencher,
   filhoVazio,
@@ -104,7 +104,7 @@ export function CadastroForm() {
       if (!vivo) return;
       // passoInicial pode devolver ESTADO_VAZIO por referência: copiar antes de usar.
       const e = inicio.estado;
-      const filhos = comFilho(e.filhos.map((f) => categoriaDoFilho(f)), e.tipo);
+      const filhos = comFilho(categoriasDosFilhos(e.filhos, new Date()), e.tipo);
       const p = passoExistente(inicio.passo, e.tipo, filhos.length);
       setEstado({ ...e, filhos });
       setTemSessao(!!sessao);
@@ -256,8 +256,10 @@ export function CadastroForm() {
   }
 
   async function handleConcluir() {
+    const hoje = new Date();
+    const estadoActual = { ...estado, filhos: categoriasDosFilhos(estado.filhos, hoje) };
     const semLigacao = { ok: false, erro: "Não foi possível concluir. Verifica a ligação e tenta novamente." };
-    const result = await comLoading(() => concluirCadastro(paraConcluir(estado)).catch(() => semLigacao));
+    const result = await comLoading(() => concluirCadastro(paraConcluir(estadoActual, hoje)).catch(() => semLigacao));
     if (!result.ok) return setErro(result.erro ?? "Erro ao concluir registo.");
     // A inscrição já está gravada: se tirar o onboarding falhar, o Pronto tenta outra vez antes de entrar
     // (submeter de novo duplicava os filhos).

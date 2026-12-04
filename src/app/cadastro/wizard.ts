@@ -150,6 +150,10 @@ export function categoriaDoFilho(filho: Filho, hoje: Date = new Date()): Filho {
   return categoria === filho.categoria ? filho : { ...filho, categoria, faixa: "branca", graus: 0 };
 }
 
+export function categoriasDosFilhos(filhos: Filho[], hoje: Date): Filho[] {
+  return filhos.map((filho) => categoriaDoFilho(filho, hoje));
+}
+
 export const ERRO_MENOR = "Menores de 17 anos inscrevem-se através de um pai ou mãe.";
 
 const nomeValido = (n: string) => n.trim().split(/\s+/).filter(Boolean).length >= 2;

@@ -3,6 +3,7 @@ import {
   ESTADO_VAZIO,
   calcularIdade,
   categoriaDoFilho,
+  categoriasDosFilhos,
   categoriaPorIdade,
   classificarEmail,
   dataParaISO,
@@ -211,6 +212,15 @@ describe("paraInscricaoDeFilho", () => {
 });
 
 describe("paraConcluir", () => {
+  it("prepara a categoria e a faixa para o dia da submissão", () => {
+    const filho = { ...filhoCompleto, dataNasc: "02/12/2010", faixa: "cinza" as const, graus: 2 };
+    const e = { ...ESTADO_VAZIO, tipo: "responsavel" as const, filhos: [filho] };
+    const ontem = new Date(2026, 11, 1);
+    expect(paraConcluir({ ...e, filhos: categoriasDosFilhos(e.filhos, ontem) }, ontem).dependentes[0])
+      .toMatchObject({ categoria: "infantil", faixa: "cinza", graus: 2 });
+    expect(paraConcluir({ ...e, filhos: categoriasDosFilhos(e.filhos, hoje) }, hoje).dependentes[0])
+      .toMatchObject({ categoria: "adulto", faixa: "branca", graus: 0 });
+  });
   it("envia o NIF do titular e de cada filho sem espaços", () => {
     const e = {
       ...ESTADO_VAZIO,
