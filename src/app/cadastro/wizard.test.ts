@@ -211,6 +211,18 @@ describe("paraInscricaoDeFilho", () => {
 });
 
 describe("paraConcluir", () => {
+  it("envia o NIF do titular e de cada filho sem espaços", () => {
+    const e = {
+      ...ESTADO_VAZIO,
+      tipo: "responsavel" as const,
+      nif: " 123 456 789 ",
+      filhos: [{ ...filhoCompleto, nif: "234 567 899" }],
+    };
+    expect(paraConcluir(e, hoje)).toMatchObject({
+      nif: "123456789",
+      dependentes: [{ nif: "234567899" }],
+    });
+  });
   const filho = { ...filhoVazio(), nome: " Pedro Silva ", dataNasc: "01/01/2016" };
   const base = { ...ESTADO_VAZIO, email: " A@B.pt ", nome: "Maria Silva", dataNasc: "01/01/1990", faixa: "azul" as const, graus: 2, filhos: [filho] };
   it("responsavel: sem data nem faixa própria, com filhos", () => {
@@ -242,6 +254,15 @@ describe("prepararPedidoCadastro", () => {
   const dependente = { ...filhoCompleto, dataNasc: "2010-12-02", categoria: "infantil" as const, faixa: null };
   const pedido = { ...contactos, tipo: "responsavel" as const, dependentes: [dependente] };
 
+  it("normaliza também os NIFs recebidos directamente no servidor", () => {
+    const comEspacos = { ...pedido, nif: "123 456 789", dependentes: [{ ...dependente, nif: "\t234 567 899 " }] };
+    expect(prepararPedidoCadastro(comEspacos, new Date(2026, 11, 1))).toMatchObject({
+      ok: true,
+      nif: "123456789",
+      dependentes: [{ nif: "234567899" }],
+    });
+  });
+
   it.each([
     [{ telefone: null }, "Indica o telemóvel."],
     [{ telefone: "123" }, "Telemóvel inválido."],
@@ -258,21 +279,21 @@ describe("prepararPedidoCadastro", () => {
   it("repõe a faixa e os graus quando corrige a categoria recebida", () => {
     const dep = { ...dependente, categoria: "adulto_infantil" as const, faixa: "azul" as const, graus: 2 };
     expect(prepararPedidoCadastro({ ...pedido, dependentes: [dep] }, hoje)).toEqual({
-      ok: true, dependentes: [{ ...dep, categoria: "adulto", faixa: "branca", graus: 0 }],
+      ok: true, nif: contactos.nif, dependentes: [{ ...dep, categoria: "adulto", faixa: "branca", graus: 0 }],
     });
   });
 
   it("mantém a faixa e os graus quando a categoria já está correcta", () => {
     const dep = { ...dependente, categoria: "adulto" as const, faixa: "azul" as const, graus: 2 };
     expect(prepararPedidoCadastro({ ...pedido, dependentes: [dep] }, hoje)).toEqual({
-      ok: true, dependentes: [dep],
+      ok: true, nif: contactos.nif, dependentes: [dep],
     });
   });
 
   it("ignora dependentes no tipo aluno", () => {
     expect(prepararPedidoCadastro({
       ...pedido, tipo: "aluno", nif: "123456789", dependentes: [{ ...dependente, nif: null }],
-    }, hoje)).toEqual({ ok: true, dependentes: [] });
+    }, hoje)).toEqual({ ok: true, nif: "123456789", dependentes: [] });
   });
 });
 

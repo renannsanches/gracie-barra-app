@@ -132,7 +132,7 @@ export async function concluirCadastro(params: {
       telefone: params.telefone,
       contacto_emergencia: params.contactoEmergencia,
       data_nascimento: params.dataNascimento,
-      nif: params.nif,
+      nif: pedido.nif,
     };
 
     if (params.tipo === "responsavel") {

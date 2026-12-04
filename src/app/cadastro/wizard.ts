@@ -2,7 +2,7 @@
 // (a server action importa `classificarEmail`).
 import type { CategoriaFaixa, CorFaixa } from "../../lib/types";
 import { REGRA_SENHA_TEXTO, senhaValida } from "../../lib/senha";
-import { nifValido } from "../../lib/nif";
+import { nifSemEspacos, nifValido } from "../../lib/nif";
 import { telefoneParaE164 } from "../../lib/phone";
 import type { concluirCadastro } from "./cadastro-actions";
 
@@ -224,7 +224,7 @@ type PedidoCadastro = Parameters<typeof concluirCadastro>[0];
 export function prepararPedidoCadastro(
   pedido: Pick<PedidoCadastro, "tipo" | "telefone" | "nif" | "dependentes">,
   hoje: Date,
-): { ok: false; erro: string } | { ok: true; dependentes: PedidoCadastro["dependentes"] } {
+): { ok: false; erro: string } | { ok: true; nif: string; dependentes: PedidoCadastro["dependentes"] } {
   const erro = erroTelefone(pedido.telefone) ?? erroNif(pedido.nif);
   if (erro) return { ok: false, erro };
 
@@ -240,10 +240,11 @@ export function prepararPedidoCadastro(
         return { ok: false, erro: `${rotulo}: Indica a data de nascimento.` };
       }
       const categoria = categoriaPorIdade(nascimento, hoje);
-      dependentes.push(categoria === dep.categoria ? dep : { ...dep, categoria, faixa: "branca", graus: 0 });
+      const dados = { ...dep, nif: nifSemEspacos(dep.nif ?? "") };
+      dependentes.push(categoria === dep.categoria ? dados : { ...dados, categoria, faixa: "branca", graus: 0 });
     }
   }
-  return { ok: true, dependentes };
+  return { ok: true, nif: nifSemEspacos(pedido.nif ?? ""), dependentes };
 }
 
 // Menor que começou como "Eu": os seus dados passam para o 1.º filho e o ecrã de dados
@@ -271,7 +272,7 @@ export function paraConcluir(e: EstadoWizard, hoje: Date = new Date()): Paramete
     nomeResponsavel: e.nome.trim(),
     telefone: e.telefone.trim() || null,
     contactoEmergencia: e.contactoEmergencia || null,
-    nif: e.nif.trim() || null,
+    nif: nifSemEspacos(e.nif) || null,
     dataNascimento: treina ? dataParaISO(e.dataNasc, hoje) : null,
     faixaAdulto: treina ? e.faixa || null : null,
     grausAdulto: treina ? e.graus : 0,
@@ -280,7 +281,7 @@ export function paraConcluir(e: EstadoWizard, hoje: Date = new Date()): Paramete
       ? e.filhos.map((d) => ({
           nome: d.nome.trim(),
           dataNasc: dataParaISO(d.dataNasc, hoje),
-          nif: d.nif.trim() || null,
+          nif: nifSemEspacos(d.nif) || null,
           faixa: d.faixa || null,
           graus: d.graus,
           categoria: d.categoria,

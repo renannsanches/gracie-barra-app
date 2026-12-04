@@ -1,5 +1,9 @@
+export function nifSemEspacos(nif: string): string {
+  return nif.replace(/\s/g, "");
+}
+
 export function nifValido(nif: string): boolean {
-  const digitos = nif.replace(/\s/g, "");
+  const digitos = nifSemEspacos(nif);
   if (!/^\d{9}$/.test(digitos)) return false;
 
   let soma = 0;
