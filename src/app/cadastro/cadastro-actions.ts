@@ -4,14 +4,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { modalidadePadrao, valorSugerido } from "@/lib/modalidades";
 import { createClient } from "@/lib/supabase/server";
 import type { CorFaixa, CategoriaFaixa, ItemMensalidade, Modalidade } from "@/lib/types";
+import { hojeLisboa } from "@/lib/gamificacao";
 import { sendContractEmail } from "@/lib/send-contract-email";
+import { classificarEmail, prepararPedidoCadastro, type EstadoEmail } from "./wizard";
 
-export async function verificarEmailExistente(email: string): Promise<boolean> {
-  const supabase = createAdminClient();
-  const emailNorm = email.trim().toLowerCase();
-  const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  if (error || !data) return false;
-  return data.users.some((u) => u.email?.toLowerCase() === emailNorm);
+// Confirmado → conta existe; por confirmar → reenviar o código; livre → signUp.
+// Se a listagem falhar devolve "livre": o signUp apanha os duplicados reais.
+export async function estadoEmail(email: string): Promise<EstadoEmail> {
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error || !data) return "livre";
+    return classificarEmail(data.users, email);
+  } catch {
+    return "livre";
+  }
 }
 
 function calcularIdade(dataNasc: string | null): number {
@@ -111,6 +118,10 @@ export async function concluirCadastro(params: {
     if (authErr || !data?.user) return { ok: false, erro: "Sessão expirada. Começa o registo novamente." };
     const user = data.user;
 
+    const [ano, mes, dia] = hojeLisboa().split("-").map(Number);
+    const pedido = prepararPedidoCadastro(params, new Date(ano, mes - 1, dia));
+    if (!pedido.ok) return pedido;
+
     const admin = createAdminClient();
     // Registos feitos pela app entram na modalidade padrão (ex.: Jiu-Jitsu na Academia)
     const modalidade = await modalidadePadrao(admin);
@@ -121,7 +132,7 @@ export async function concluirCadastro(params: {
       telefone: params.telefone,
       contacto_emergencia: params.contactoEmergencia,
       data_nascimento: params.dataNascimento,
-      nif: params.nif,
+      nif: pedido.nif,
     };
 
     if (params.tipo === "responsavel") {
@@ -145,35 +156,33 @@ export async function concluirCadastro(params: {
     }
 
     // 3. Create dependentes (if not pure aluno)
-    if (params.tipo !== "aluno") {
-      for (const dep of params.dependentes) {
-        const depId = crypto.randomUUID();
+    for (const dep of pedido.dependentes) {
+      const depId = crypto.randomUUID();
 
-        const { error: depProfileErr } = await admin.from("profiles").insert({
-          id: depId,
-          nome_completo: dep.nome,
-          data_nascimento: dep.dataNasc,
-          nif: dep.nif,
-          faixa: dep.faixa,
-          graus: dep.graus,
-          categoria: dep.categoria,
-          telefone: params.telefone,
-          perfil: "aluno",
-          status: "ativo",
-          sem_login: true,
-        });
+      const { error: depProfileErr } = await admin.from("profiles").insert({
+        id: depId,
+        nome_completo: dep.nome,
+        data_nascimento: dep.dataNasc,
+        nif: dep.nif,
+        faixa: dep.faixa,
+        graus: dep.graus,
+        categoria: dep.categoria,
+        telefone: params.telefone,
+        perfil: "aluno",
+        status: "ativo",
+        sem_login: true,
+      });
 
-        if (depProfileErr) return { ok: false, erro: `Erro ao criar perfil do dependente: ${depProfileErr.message}` };
+      if (depProfileErr) return { ok: false, erro: `Erro ao criar perfil do dependente: ${depProfileErr.message}` };
 
-        const { error: linkErr } = await admin.from("dependentes").insert({
-          responsavel_id: user.id,
-          dependente_id: depId,
-        });
+      const { error: linkErr } = await admin.from("dependentes").insert({
+        responsavel_id: user.id,
+        dependente_id: depId,
+      });
 
-        if (linkErr) return { ok: false, erro: `Erro ao vincular dependente: ${linkErr.message}` };
+      if (linkErr) return { ok: false, erro: `Erro ao vincular dependente: ${linkErr.message}` };
 
-        await inscreverEGerarMensalidades(depId, dep.dataNasc, modalidade);
-      }
+      await inscreverEGerarMensalidades(depId, dep.dataNasc, modalidade);
     }
 
     await sendContractEmail(params.email, params.nomeResponsavel);

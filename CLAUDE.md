@@ -2,7 +2,7 @@
 
 > Este ficheiro serve dois públicos: **programadores** que vão trabalhar no código, e **estrategistas de produto/negócio** com literacia tecnológica que precisam entender o que está construído, o que falta, e para onde vai.
 >
-> **Estado verificado em 2026-10-29 contra `master` de produção `2849e91` (PR #70).** O histórico completo, PR a PR, está em [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Este ficheiro descreve o estado **actual**; o CHANGELOG descreve **como lá chegámos**. Quem fechar um PR deve actualizar os dois.
+> **Estado:** `master` de produção = `df9cbc3` (#82), confirmado em 2026-12-03; nessa data revistas as secções 2, 4, 6.5, 7 e 14. O resto foi verificado em 2026-10-29 contra `2849e91` (#70). Agentes (Codex e outros): ler primeiro [`AGENTS.md`](AGENTS.md); trabalho em curso em [`docs/superpowers/handoff/`](docs/superpowers/handoff/). O histórico completo, PR a PR, está em [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Este ficheiro descreve o estado **actual**; o CHANGELOG descreve **como lá chegámos**. Quem fechar um PR deve actualizar os dois.
 >
 > **Rumo comercial (2026-11-12):** o app vai ser vendido a outras academias. Roadmap em [`docs/roadmap-saas.md`](docs/roadmap-saas.md) (Fases 0–3; a Fase 0 já passou) e plano de execução com as skills por item em [`docs/superpowers/plans/2026-11-12-roadmap-saas-mestre.md`](docs/superpowers/plans/2026-11-12-roadmap-saas-mestre.md). Resumo nas secções 14–16.
 
@@ -76,7 +76,7 @@ npm run test:e2e:report   # ver relatório HTML do último run
 **Fluxos testados:**
 | Spec | Fluxo |
 |------|-------|
-| `cadastro.spec.ts` | Redirecionamentos de auth + fluxo de cadastro com utilizador fresh |
+| `cadastro.spec.ts` | Redirecionamentos de auth; com utilizadores descartáveis em onboarding (criados e apagados pelo spec, com dependentes, mensalidades e `aluno_modalidades`): login → "Quem vai treinar?", wizard do responsável que inscreve um filho até "Tudo pronto" (confere `perfil = responsavel` e 1 linha em `dependentes`) e recarregar no ecrã do filho retoma-o com o nome preenchido |
 | `presenca.spec.ts` | Geração de QR Code + countdown + expiração |
 | `financeiro.spec.ts` | Marcar mensalidade como paga + desmarcar (admin) |
 | `gamificacao.spec.ts` | Pílulas do Início (/perfil), /conquistas, abas do /ranking (aluno de teste fica oculto do ranking) |
@@ -84,7 +84,9 @@ npm run test:e2e:report   # ver relatório HTML do último run
 | `reset-senha.spec.ts` | Sem login, com tokens falsos: `/nova-senha?token_hash=…` mostra "Continuar" (e não o campo de senha), Continuar com token inválido mostra "link expirou", `/auth/callback` com `type=recovery` não verifica no GET, `/esqueci-senha?erro=link` |
 | `tema.spec.ts` | Interruptor em Minha conta liga/desliga `dark`, persiste no reload, /admin fica sempre claro, segue o esquema do sistema em /perfil mas não em /admin/alunos |
 
-A BD dos testes é o **staging** (T2). O `global-setup` recusa correr se `NEXT_PUBLIC_SUPABASE_URL` apontar para a produção (`exigirForaDeProducao` em `src/lib/ambiente.ts`), antes de qualquer escrita. Os utilizadores de teste ficam com `ocultar_ranking = true` porque o `gamificacao.spec.ts` testa esse estado. **Referência no staging: 19/21** — as 2 falhas são as antigas de `financeiro.spec.ts` (marcar/desmarcar pago). O servidor tem de ser o do checkout em teste (num worktree, `npm --prefix <worktree> run dev`).
+Com o T2 (2026-11-13) a BD dos testes passou a ser o staging, que no mesmo dia se tornou a BD do academia-app: **hoje Famalicão não tem BD de teste** (ver a atenção abaixo). O `global-setup` recusa correr se `NEXT_PUBLIC_SUPABASE_URL` apontar para a produção (`exigirForaDeProducao` em `src/lib/ambiente.ts`), antes de qualquer escrita. Os utilizadores de teste ficam com `ocultar_ranking = true` porque o `gamificacao.spec.ts` testa esse estado. **Referência no staging: 19/21** — as 2 falhas são as antigas de `financeiro.spec.ts` (marcar/desmarcar pago). O servidor tem de ser o do checkout em teste (num worktree, `npm --prefix <worktree> run dev`).
+
+> **Atenção (2026-12-02): não correr E2E nem `npm run dev` com o `.env.local` do T2.** O projecto `luakxrtecetdkccoctzm` passou a ser a BD do **academia-app** em 2026-11-13 (outro produto, com `academia_id` obrigatório): o código de Famalicão falha lá ("academia_id em falta") e os testes escrevem no outro produto. O `global-setup` só recusa a produção, não verifica que a BD é de Famalicão. Famalicão não tem BD de teste; as Previews da Vercel ainda apontam para o `luakxr…`.
 
 **Troubleshooting:**
 - `global-setup` falha: verificar que `.env.local` tem todos os `PLAYWRIGHT_*` vars
@@ -123,8 +125,8 @@ A BD dos testes é o **staging** (T2). O `global-setup` recusa correr se `NEXT_P
 
 | Onde | Projecto | Notas |
 |------|----------|-------|
-| `.env.local` (dev e E2E) | staging `luakxrtecetdkccoctzm` | Sem `GMAIL_*` (o contrato não sai; `send-contract-email.ts` engole o erro). As chaves de produção **não** ficam na máquina |
-| Vercel › Preview | staging | Só as 3 do Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); sem `GMAIL_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET` |
+| `.env.local` (dev e E2E) | staging `luakxrtecetdkccoctzm` (**desde 2026-11-13 é a BD do academia-app: não usar aqui**) | Sem `GMAIL_*` (o contrato não sai; `send-contract-email.ts` engole o erro). As chaves de produção **não** ficam na máquina |
+| Vercel › Preview | staging (**ainda aponta para a BD do academia-app**: os previews de Famalicão não servem; corrigir com OK do dono) | Só as 3 do Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); sem `GMAIL_*`, `VAPID_PRIVATE_KEY`, `CRON_SECRET` |
 | Vercel › Production | produção `fjqiyilzxxyoyposqsfz` | Tudo o que está abaixo |
 
 ```bash
@@ -327,19 +329,29 @@ Fluxo manual no tablet (sem QR): pesquisa aluno por nome → selecciona aula dis
 
 **Reservas (`/aulas`):** o componente `AulasView` busca lista de alunos bloqueados financeiramente e desabilita o botão de reserva com aviso âmbar.
 
-### 6.5 Cadastro — fluxo multi-step e 3 tipos de perfil
+### 6.5 Cadastro — wizard, um assunto por ecrã, 3 tipos de perfil
 
-O cadastro aceita 3 tipos de inscrição:
-- **Aluno** — conta própria com login, perfil de aluno
-- **Responsável** — conta própria com login, sem faixa, gere dependentes
-- **Aluno e Responsável** — conta própria com login, tem perfil de aluno E pode ter dependentes
+> Estado do trabalho (PR #83 por mergear, correcção da senha só local, próximos passos): [`docs/superpowers/handoff/2026-12-03-cadastro-wizard.md`](docs/superpowers/handoff/2026-12-03-cadastro-wizard.md).
 
-Steps:
-1. Email + password (`supabase.auth.signUp`) + código OTP de confirmação (`verifyOtp`)
-2. Tipo de perfil
-3. Dados pessoais + dependentes (se aplicável) + NIF + aceitar contrato
+O cadastro aceita 3 tipos de inscrição (ecrã "Quem vai treinar?"):
+- **Eu** (`aluno`) — conta própria com login, perfil de aluno
+- **O meu filho / filha** (`responsavel`) — conta própria com login, sem faixa, gere dependentes
+- **Eu e o meu filho** (`aluno_responsavel`) — conta própria com login, tem perfil de aluno E dependentes
+
+Ecrãs (`src/app/cadastro/passos/`, orquestrados por `CadastroForm.tsx`; ordem e validação em `wizard.ts`):
+Boas-vindas → **Quem** → Conta (email + password, `signUp` com `user_metadata { onboarding: true, tipo_cadastro }`) → Código (OTP, `verifyOtp`) → Dados (nome, telemóvel, data de nascimento, NIF; "Dados do responsável" no tipo `responsavel`) → Faixa (só quem treina) → um ecrã por filho ("Dados do N.º filho", "+ Adicionar outro filho", "Remover este filho" a partir do 2.º) → Emergência e contrato → Rever ("Está tudo certo?", cada bloco com "Editar" que volta ao resumo) → Pronto.
+- **Quem vem primeiro**, antes da conta, para só se pedirem os dados de quem treina. Com sessão em onboarding (ex.: login a meio) não há Boas-vindas nem Conta: primeiro a senha (ver "Senha depois do código"), depois Quem, ou Dados se `tipo_cadastro` já estiver na sessão
+- **Rascunho** em `localStorage["cadastro-rascunho"]` (`rascunho.ts`), a cada mudança e **sem a password**; recarregar retoma o mesmo ecrã. O rascunho só se usa se o email bater com o da sessão; apaga-se ao concluir. O voltar do browser recua um ecrã (nunca para Conta/Código com sessão)
+- **Email já usado:** a server action `estadoEmail` classifica-o (`classificarEmail`): `confirmado` → "Este email já tem conta" com link para `/login`; `por_confirmar` → reenvia o código (`auth.resend`); `livre` → `signUp`
+- **Senha depois do código:** a conta por confirmar pode ter sido criada por outra pessoa com a senha dela, por isso depois do `verifyOtp` a senha escrita agora vai para a conta (`definirSenha` em `conta-auth.tsx`: `updateUser({ password })`, `same_password` = ok, e `signOut({ scope: "others" })`) antes de qualquer ecrã de dados. Qualquer sessão em onboarding sem a marca deste dispositivo (`localStorage["cadastro-senha-definida"]`, escrita só quando `definirSenha` corre bem, apagada ao concluir) abre no Código só com a senha — incluindo login a meio do registo, link do email ou outro dispositivo; o `user_metadata` não conta como prova. Recarregar no Código antes de verificar pede a senha outra vez; com o código gasto e a senha a falhar há "Guardar senha" (sem código novo) e "Sair e recomeçar"
+- **Data de nascimento obrigatória para quem treina** (o próprio e cada filho). Quem escolhe "Eu" com 16 anos ou menos vê o aviso de menor e o botão "Mudar para inscrição de filho" (os dados passam para o 1.º filho e o tipo para `responsavel`)
+- Nome, telemóvel e NIF são obrigatórios no ecrã Dados em todos os tipos. Cada filho precisa de nome, data de nascimento e NIF. O NIF valida o dígito de controlo português.
+- **Faixa branca por defeito** ("Estou a começar" pré-escolhido; "Já treino" abre faixa e graus). A categoria do filho é só de leitura: Infantil até aos 15 anos e Adulto a partir dos 16.
+- Em Filho N, "Remover este filho" aparece no topo a partir do segundo. "+ Adicionar outro filho" aparece antes de "Continuar" e fica desactivado enquanto houver um filho por preencher.
+- Ao concluir, `user_metadata.onboarding` e `tipo_cadastro` são limpos (`limparOnboarding`); se isso falhar, o Pronto tenta outra vez antes de entrar, sem submeter de novo
 
 Ao concluir cadastro (`src/app/cadastro/cadastro-actions.ts`):
+- Antes de guardar, valida o telemóvel e os NIFs e calcula a categoria dos filhos pela data de nascimento com o dia de Lisboa.
 - `user_metadata.onboarding` é limpo → middleware liberta o acesso
 - 6 mensalidades geradas automaticamente, dia 5 (fim-de-semana passa para segunda: sábado → 7, domingo → 6). A primeira é a do mês corrente se o registo for nos dias 1–10, senão a do mês seguinte. Os dependentes recebem as suas 6; um responsável puro não recebe nenhuma
 - O valor vem da modalidade padrão (Jiu-Jitsu Academia) e cria-se a linha em `aluno_modalidades`; 62 €/55 € são só o fallback quando não há modalidade padrão
@@ -441,7 +453,7 @@ O email **não** é coluna de `profiles`: vem do Auth (`admin.getUserById`).
 `supabase/migrations/` tem **uma só** migration, `20261112180000_baseline_producao.sql`, gerada com `pg_dump --schema-only` da produção (mais o trigger em `auth.users`, os buckets `avatars`/`galeria`/`Contrato`/`feed`, as policies de `storage.objects` e os `REVOKE` que a produção tem). Aplicada a um projecto Supabase vazio, dá o mesmo schema que produção. As 61 migrations antigas estão em `supabase/migrations_arquivo/` (só histórico; não reproduziam a BD). O histórico de produção (`supabase_migrations.schema_migrations`) lista só a baseline; as 61 linhas antigas estão em `supabase_migrations.schema_migrations_backup_20261112` (**não apagar**) e no manifesto JSON em `migrations_arquivo/`.
 
 - **Provar que dois projectos têm o mesmo schema:** correr `supabase/verificar-schema.sql` em ambos (MCP `execute_sql`) e comparar as 11 linhas (md5 por tipo de objecto). Ignora `\r` nos corpos das funções e a ordem das ACL; exclui os buckets vazios `comprovativos` e `Gracie Barra Famalicao`, que só existem em produção.
-- **Staging:** projecto `gracie-barra-staging` (`luakxrtecetdkccoctzm`, eu-west-2, plano grátis) criado só com a baseline; 11/11 igual a produção (2026-11-12 e de novo a 2026-11-13, depois do seed). Usado por dev local, E2E e previews da Vercel (T2). Histórico de migrations = só a baseline.
+- **Staging (histórico):** desde 2026-11-13 este projecto é a BD do academia-app, com `academia_id` obrigatório; já não reproduz o schema de Famalicão. Projecto `gracie-barra-staging` (`luakxrtecetdkccoctzm`, eu-west-2, plano grátis) criado só com a baseline; 11/11 igual a produção (2026-11-12 e de novo a 2026-11-13, depois do seed). Usado por dev local, E2E e previews da Vercel (T2). Histórico de migrations = só a baseline.
 - **Seed do staging:** `supabase/seed-staging.sql` — 13 pessoas fictícias (`sem_login`, ids `5eed0000-…`), local e modalidade padrão com os ids da baseline, 3 turmas + aulas, mensalidades de 3 meses (Diogo bloqueado por atraso ≥10 dias), presenças das últimas 13 semanas, 1 aviso, 1 álbum. Idempotente e sem `delete`: re-correr com o MCP (`execute_sql` no `luakxrtecetdkccoctzm`) para acrescentar semanas/meses novos. Só corre se existir o segredo `ambiente = staging` no Vault do projecto (o Supabase não deixa o `postgres` gravar GUCs próprios); em produção aborta no primeiro bloco.
 - **Auth do staging:** Site URL `http://localhost:3000`; Redirect URLs `http://localhost:3000/**` e `https://gracie-barra-*-renannsanches.vercel.app/**`. Templates de email = os de série (o plano grátis só os edita com SMTP próprio): registo e reset feitos à mão no staging não usam o código OTP — criar utilizadores em Authentication › Users › Add user com "Auto Confirm". O SMTP de série só entrega a membros da organização.
 - **Migrations novas:** ficheiro novo em `supabase/migrations/`; depois de aplicar, correr `verificar-schema.sql` em produção e no staging. Migrations aplicadas pelo MCP ficam com a versão = hora da aplicação; o ficheiro do repo deve ser renomeado para essa versão.
@@ -545,7 +557,10 @@ Interfaces também em `types.ts`: `Profile`, `Mensalidade`, `ItemMensalidade`, `
 | `tema.ts` | Regras puras do modo escuro (`ROTAS_COM_TEMA`, `scriptTema()`) |
 | `senha.ts` / `login-client.ts` | Regra de password (8+ caracteres com maiúscula, minúscula e número — tem de bater com a policy do Supabase Auth) e login pelo route handler |
 | `send-contract-email.ts` / `mailer.ts` | Email do contrato (Nodemailer/Gmail) |
+| `contrato.ts` | `URL_CONTRATO_PDF` — o PDF do contrato (link no `/cadastro` e anexo do email) |
 | `phone.ts` / `utils.ts` | Formatação de telefone; `cn()` e utilitários |
+
+O cadastro tem a lógica pura ao lado da rota, não em `src/lib/`: `src/app/cadastro/wizard.ts` (ecrãs por tipo, progresso, validação por ecrã, datas e idade, passagem de menor para filho, pedido a `concluirCadastro`, `classificarEmail`) e `rascunho.ts` (rascunho no `localStorage` e ecrã de retoma), ambos testados com vitest; `ui.tsx` tem os primitivos dos ecrãs e `conta-auth.tsx` as chamadas ao Supabase Auth.
 
 A lógica dos lançamentos financeiros e da aula experimental não tem biblioteca própria: está em `src/app/admin/financeiro/contas/actions.ts` e `src/app/aula-experimental/actions.ts`.
 
@@ -630,12 +645,12 @@ Utilitários: `pt-header` (40px ou notch + 16px), `pt-safe`, `pb-safe`, `pb-shee
 | Valores da academia e regras de negócio escritos no código | ~50 sítios com o nome da academia, WhatsApp e "Carlos" em textos, bloqueio de 10 dias copiado em 5 ficheiros — inventário na secção 16; resolve-se no item **1.3** | Alta (só para comercialização) |
 | Dia de vencimento por defeito inconsistente | `/cadastro` gera mensalidades no dia 5 (`cadastro-actions.ts`), mas `NovoAlunoForm.tsx` sugere dia 10 | Baixa |
 | Locale misturado na moeda | `FinanceiroView.tsx` formata EUR com `pt-BR`; o resto da app usa `pt-PT` | Baixa |
-| Testes E2E cobrem 7 fluxos (`cadastro`, `presenca`, `financeiro`, `gamificacao`, `feed`, `tema`, `reset-senha`); `financeiro.spec.ts` tem 2 testes que falham na árvore limpa ("marks mensalidade as pago" / "unmarks"): **19/21 no staging é o estado de referência** (era "7/9" quando se contava só a produção). Testes unitários (8 ficheiros) só para a lógica pura de `src/lib` (gamificação, feed, Início, push, tema, relatório de alunos) | Risco em refactors; não culpar a mudança em curso pelas 2 falhas sem confirmar | Média |
+| Testes E2E cobrem 7 fluxos (`cadastro`, `presenca`, `financeiro`, `gamificacao`, `feed`, `tema`, `reset-senha`); `financeiro.spec.ts` tem 2 testes que falham na árvore limpa ("marks mensalidade as pago" / "unmarks"): **19/21 no staging é o estado de referência** (era "7/9" quando se contava só a produção); o `cadastro.spec.ts` cobre o wizard (+2 testes em 2026-12-02, ainda por correr: o projecto `luakxrtecetdkccoctzm` passou a ser a BD do academia-app em 2026-11-13 e não há BD de teste com o schema de Famalicão; o teste do Concluir só corre com `E2E_CONCLUIR=1`). Testes unitários (12 ficheiros) para a lógica pura de `src/lib` (gamificação, feed, Início, push, tema, relatório de alunos, ambiente, presença manual) e do wizard de cadastro (`src/app/cadastro/wizard.ts`, `rascunho.ts`) | Risco em refactors; não culpar a mudança em curso pelas 2 falhas sem confirmar | Média |
 | Restos do E2E em produção | Os E2E correram na produção até ao T2. **Feito em 2026-11-13:** os 13 perfis órfãos `e2e-cadastro-…@graciebarrafamalicao.app` (o spec apagava o utilizador e deixava o perfil; corrigido no T2) foram apagados de `public.profiles` com 2 linhas de `aluno_modalidades`; backup em `supabase_migrations.profiles_backup_20261113` e `supabase_migrations.aluno_modalidades_backup_20261113` (**não apagar**) e em `supabase/backups/profiles_e2e_orfaos_2026-11-13.json`. **Falta:** os utilizadores de teste `test-aluno@…` e `test-admin@…` (ocultos do ranking) com os seus perfis e dados de E2E — apagar do Auth só com backup + confirmação do dono (§11) | Baixa |
 | Cadastro sem rollback transaccional | Perfis parciais se mensalidades falharem | Média |
 | Uploads de Storage não atómicos | Ficheiros órfãos se DB falhar a seguir | Média |
 | Race condition na capacidade de aulas | Exceder lotação com utilizadores simultâneos | Baixa (academia pequena) |
-| Componentes com 900+ linhas | `CadastroForm.tsx` (~2020), `AlunoEditView.tsx` (~1580), `ContaView.tsx` (~910, ainda a crescer) — difíceis de manter | Baixa |
+| Componentes com 900+ linhas | `AlunoEditView.tsx` (~1580), `ContaView.tsx` (~910, ainda a crescer) — difíceis de manter. O `CadastroForm.tsx` (era ~2020) passou a ~350 linhas com o wizard: os ecrãs estão em `src/app/cadastro/passos/` | Baixa |
 | ~36 avisos de lint em código legado | 0 erros. 23 vêm de regras rebaixadas a aviso em `eslint.config.mjs` (`no-explicit-any` 11, `set-state-in-effect` 9, `purity` 3); os outros 13 são `no-unused-vars` 7, `no-img-element` 5, `exhaustive-deps` 1. Voltar a erro depois de corrigidos | Baixa |
 | Código/ficheiros mortos | `src/components/FaixaBelt.tsx` (ninguém importa); `@radix-ui/react-toast`, `react-avatar`, `react-separator` instalados sem uso; `public/fonts/* - Copia.woff2` duplicados; `img_2303.jpeg_…jpg` solto na raiz | Baixa |
 | `router.push` em vez de `<Link>` e overlays `fixed inset-0` à mão | ~22 `router.push` (a maioria redirecciona após acção); `GaleriaAlbumView.tsx` (lightbox) e `TabletScanner.tsx` ainda não usam `ui/dialog` | Baixa |
@@ -696,6 +711,8 @@ Utilitários: `pt-header` (40px ou notch + 16px), `pt-safe`, `pb-safe`, `pb-shee
 
 Tudo o que falta vem do roadmap comercial ([`docs/roadmap-saas.md`](docs/roadmap-saas.md)); a coluna **Estado** desse ficheiro é a fonte de verdade. Ordem e skills: secção 15 e plano mestre.
 
+> **Desde 2026-11-13 o roadmap comercial (1.1 em diante) faz-se no repo `renannsanches/academia-app`**, um produto separado; este repo só recebe correcções e melhorias pedidas pelo dono. No academia-app já estão feitos o 1.1 (multi-academia) e o 1.3 (configuração por academia), e o 1.2a (Stripe) está planeado. Os "Por fazer" abaixo referem-se a esta app.
+
 | # | Funcionalidade | Esforço | Estado |
 |---|---------------|---------|--------|
 | T1 | Reconciliar migrations do repo com a BD de produção | M | ✅ Feito (2026-11-12): baseline + `verificar-schema.sql` + staging 11/11 igual |
@@ -716,10 +733,13 @@ Fase 15 (UI/UX Polishing) está feita (PRs #61–#63); opcional: Barlow Condense
 
 ### 🔀 PRs abertos em `renannsanches/gracie-barra-app` (não estão em produção)
 
-Verificado em 2026-10-29. Antes de os mergear, rebasear/reconciliar com `master` e ver se ainda fazem sentido; confirmar sempre com `gh pr list`.
+Verificado em 2026-12-03 (`gh pr list`): além da tabela, estão abertos os antigos #11, #12, #17, #18, #20–#23, provavelmente todos obsoletos. Antes de os mergear, rebasear/reconciliar com `master` e ver se ainda fazem sentido; confirmar sempre com `gh pr list`.
 
 | PR | Ramo | O que é | Nota |
 |----|------|---------|------|
+| #83 | `feat/cadastro-wizard` | Cadastro em wizard ("Quem vai treinar?" primeiro) | **Não mergear ainda**: o GitHub tem a versão com a falha da senha; a correção está só local. Ver `docs/superpowers/handoff/2026-12-03-cadastro-wizard.md` |
+| #76 | `feat/ranking-periodo` | Ranking: escolher qualquer mês do ano ou o ano todo | Aberto desde 2026-11-02; por rever |
+| #74 | `ccr-19d55bdd-hx374p` | Push: badge monocromático no ícone pequeno da notificação | Aberto desde 2026-11-01; por rever |
 | #65 | `feat/home-compacta` | Home compacta por perfil + `/perfil/conta` | **Rascunho** ("validar antes do merge"). Anterior ao Início novo do feed (#67) e a `/conta` — provável conflito; talvez superado |
 | #64 | `fix/aptos-graduar-noah-segundo` | Põe um aluno específico em 2.º na lista de aptos a graduar | Ajuste pontual de ordem. Em 2026-10-16 a produção chegou a correr este ramo antes do merge — comparar sempre o SHA do deploy |
 | #52 | `fix/grupos-criar-ativo` | Botão "Criar grupo" sempre activo | Pequeno; verificar se `/admin/grupos` ainda tem o problema |

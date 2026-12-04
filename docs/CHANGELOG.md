@@ -12,6 +12,20 @@ Histórico das alterações em produção (`renannsanches/gracie-barra-app`, ram
 
 ---
 
+## Dezembro 2026
+
+### 2026-12-04 (ramo local `feat/cadastro-wizard`)
+- **Correções da revisão do cadastro.** Confirmar o código repõe o passo da senha mesmo se a pessoa voltar durante o pedido. O servidor repõe faixa e graus quando corrige a categoria do filho. O titular e os dependentes ficam com o NIF sem espaços. A categoria dos filhos é recalculada com o dia da submissão.
+
+### 2026-12-03 (ajustes no ramo `feat/cadastro-wizard`, ainda sem merge)
+- **Cadastro.** Telemóvel e NIF do titular e NIF dos filhos passam a obrigatórios, com verificação do dígito de controlo português. A categoria do filho segue a idade no ecrã e no servidor. Remover fica no topo e Adicionar acima de Continuar. Enquanto houver um filho por preencher, Adicionar fica desactivado. Rascunhos antigos retomam com a categoria corrigida e assinalam campos em falta no resumo.
+
+### 2026-12-03
+- **Docs para agentes (no ramo do #83).** Novo `AGENTS.md` (o que ler, regras, ciclo "Claude planeia → Codex executa → Claude revê", estado) e `docs/superpowers/handoff/2026-12-03-cadastro-wizard.md` (porquê, o que, como e onde está o cadastro em wizard, igual no academia-app). `CLAUDE.md`: cabeçalho com `master` = `df9cbc3` (#82), Famalicão sem BD de teste (o `luakxr…` é do academia-app; Previews da Vercel ainda apontam para lá), roadmap comercial feito no repo `academia-app`, lista de PRs abertos de 2026-12-03.
+
+### 2026-12-02
+- **#83 — Cadastro em wizard (ramo `feat/cadastro-wizard`).** Correcção de segurança da revisão: com um email por confirmar, a senha do 1.º `signUp` (que podia ser de outra pessoa) deixava de ficar na conta — depois do código, a senha escrita agora é posta na conta (`updateUser`) e as outras sessões fecham, antes de qualquer ecrã de dados; recarregar no Código pede a senha outra vez. Qualquer sessão em onboarding sem a marca da senha deste dispositivo (link do email, outro dispositivo, login a meio, armazenamento bloqueado) abre primeiro na senha; "Sair e recomeçar" para quem ficar preso. O `/cadastro` passa a ser um ecrã por assunto: Boas-vindas → **Quem vai treinar?** (Eu / O meu filho ou filha / Eu e o meu filho) → Conta → Código → Dados → Faixa (só quem treina) → um ecrã por filho (adicionar e remover) → Emergência e contrato → Rever ("Está tudo certo?", com Editar por bloco) → Pronto. Quem treina escolhe-se antes da conta, para só se pedirem os dados de quem treina; o tipo vai para `user_metadata.tipo_cadastro` no `signUp`. Rascunho no `localStorage["cadastro-rascunho"]` sem a password: recarregar ou voltar no mesmo dispositivo retoma o ecrã (antes da conta e no código sem sessão; depois do código, com a sessão iniciada). Email já começado e por confirmar → código novo em vez de erro; email confirmado → "já tem conta" com link para o login. Data de nascimento obrigatória para quem treina, menor de 17 anos que escolheu "Eu" passa para inscrição de filho num toque, faixa branca por defeito, categoria do filho pela idade. `CadastroForm.tsx` desce de ~2020 para ~350 linhas: ecrãs em `src/app/cadastro/passos/`, lógica pura em `wizard.ts` e `rascunho.ts` (testadas com vitest), URL do contrato em `src/lib/contrato.ts`. `e2e/cadastro.spec.ts`: redirect para "Quem vai treinar?", responsável inscreve um filho até "Tudo pronto" (só com `E2E_CONCLUIR=1`: não há BD de teste com o schema de Famalicão, o Concluir valida-se à mão depois do deploy) e recarregar no ecrã do filho retoma-o; utilizadores descartáveis apagados no fim com dependentes, mensalidades e `aluno_modalidades`. `concluirCadastro` sem alterações; `verificarEmailExistente` deu lugar a `estadoEmail` (confirmado / por confirmar / livre). Sem migração. Spec e plano em `docs/superpowers/`.
+
 ## Novembro 2026
 
 ### 2026-11-13
