@@ -110,7 +110,7 @@ Supabase de teste do academia-app (`luakxrtecetdkccoctzm`): o dono configurou em
 
 | # | O quê | Quem |
 |---|-------|------|
-| 1 | Revisão independente dos commits `5ada238`+`b3b3957` (Famalicão) e `78a5909` (academia-app): procurar outra forma de sair do Código sem a senha | Claude |
+| 1 | ✅ 2026-12-04: revisão da correcção da senha e dos ajustes do Codex. Achado (voltar durante a verificação saltava a senha) corrigido em `29ad91f` / `8f14858` e revisto; vitest, tsc e lint verdes nos dois | Claude |
 | 2 | Push de `feat/cadastro-wizard` para o PR #83 | Agente, **só com OK do dono** |
 | 3 | academia-app: o dono faz um registo real em `http://localhost:3000/cadastro?academia=demo`; percurso dos 3 tipos em 375×812 (ver o plano de Famalicão, "Verificação") | Dono + Claude |
 | 4 | academia-app: juntar `7d9f9be` com `7546ad2` (não compila sozinho) ou fazer squash no merge; push e PR para `master` | Agente, **só com OK do dono** |
