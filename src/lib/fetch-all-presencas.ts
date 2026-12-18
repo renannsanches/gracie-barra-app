@@ -19,6 +19,8 @@ export async function fetchAllPresencasDias(
       .select("aluno_id, dia_registro")
       .in("aluno_id", alunoIds)
       .order("dia_registro", { ascending: false })
+      // desempate: sem ele, linhas do mesmo dia trocam de página e perdem-se presenças
+      .order("id", { ascending: false })
       .range(from, from + PAGE - 1);
     if (error || !data || data.length === 0) break;
     all.push(...(data as PresencaDia[]));

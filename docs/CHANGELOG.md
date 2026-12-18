@@ -12,6 +12,11 @@ Histórico das alterações em produção (`renannsanches/gracie-barra-app`, ram
 
 ---
 
+## Dezembro 2026
+
+### 2026-12-18
+- **Aptos a graduar: alunos que cumpriam os requisitos não apareciam na lista.** `fetchAllPresencasDias` paginava as presenças ordenando só por `dia_registro`; com ~20 presenças por dia a ordem entre empates não é estável, e linhas do mesmo dia no limite entre páginas perdiam-se (semanas com 2 aulas passavam a 1). Agora desempata por `id`. Caso detectado: Noah e Oliver Alves de Miranda (aptos na ficha, ausentes no card). Sem migração.
+
 ## Novembro 2026
 
 ### 2026-11-13
